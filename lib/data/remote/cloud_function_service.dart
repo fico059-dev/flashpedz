@@ -295,6 +295,26 @@ class CloudFunctionService {
 
   /// Adds and removes tags on up to 400 cards in one request. Returns the
   /// ids of the cards that changed.
+  /// The cards the last import added to a pack (to undo it).
+  Future<Map<String, dynamic>> lastImportedCards(String packId) async {
+    final result = await _functions.httpsCallable('lastImportedCards').call(
+      <String, dynamic>{'packId': packId},
+    );
+    return Map<String, dynamic>.from(result.data as Map);
+  }
+
+  /// Deletes up to 400 cards in one request. Returns the ids deleted.
+  Future<List<String>> bulkDeleteCards(List<String> flashcardIds) async {
+    final result = await _functions
+        .httpsCallable(
+          'bulkDeleteCards',
+          options: HttpsCallableOptions(timeout: const Duration(minutes: 5)),
+        )
+        .call(<String, dynamic>{'flashcardIds': flashcardIds});
+    final data = Map<String, dynamic>.from(result.data as Map);
+    return [for (final id in data['deleted'] as List) id as String];
+  }
+
   Future<List<String>> bulkUpdateCardTags({
     required List<String> flashcardIds,
     List<String> addTags = const [],

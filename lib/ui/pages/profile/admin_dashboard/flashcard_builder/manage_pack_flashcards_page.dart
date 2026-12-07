@@ -18,6 +18,7 @@ import 'package:flashcards/ui/widgets/profile/admin_dashboard/flashcard_builder/
 import 'package:flashcards/utils/firebase_error_mapper.dart';
 import 'package:flashcards/utils/result.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// Admin editor for the cards of one pack: search and filter the cards,
@@ -243,6 +244,134 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
     );
   }
 
+  /// Removes the cards the last import (from an Anki file) added to this
+  /// pack, after showing which ones.
+  Future<void> _undoLastImport() async {
+    final repo = context.read<FlashcardRepository>();
+    final navigator = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        content: Row(
+          children: [
+            SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+            SizedBox(width: 16),
+            Expanded(child: Text("Finding the last import…")),
+          ],
+        ),
+      ),
+    );
+    final result = await repo.lastImport(_pack.packId);
+    navigator.pop();
+    if (!mounted) return;
+    final LastImport found;
+    switch (result) {
+      case Error<LastImport>(:final error):
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(extractErrorMessage(error))));
+        return;
+      case Ok<LastImport>(:final value):
+        found = value;
+    }
+    if (found.ids.isEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("Nothing to undo"),
+          content: const Text(
+            "No cards imported from an Anki file were found in this pack.",
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text("OK"),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    final count = found.ids.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text("Undo the last import?"),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              Text(
+                "The last import added $count "
+                "${count == 1 ? 'card' : 'cards'} to ${_pack.packName}"
+                "${importTimeText(found)}.",
+              ),
+              if (found.examples.isNotEmpty) ...[
+                Text(
+                  "For example:",
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final question in found.examples)
+                  Text(
+                    "•  ${plainQuestion(question)}",
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+              Text(
+                "They will be deleted, with every student's progress on them. "
+                "Cards the import changed that were already in the pack stay "
+                "as they are now.",
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text("Cancel"),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: context.colors.error,
+              foregroundColor: context.colors.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text("Remove $count ${count == 1 ? 'card' : 'cards'}"),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final ids = found.ids.toSet();
+    await _runBulk('Undoing the import', 'removed', (onProgress) async {
+      final fast = await repo.bulkDeleteCards(
+        found.ids,
+        onProgress: onProgress,
+      );
+      if (fast != null) {
+        return BulkOutcome(
+          done: fast.deleted,
+          failed: fast.failed,
+          skipped: count - fast.deleted - fast.failed,
+        );
+      }
+      // Older server: the loaded cards one by one.
+      final cards = (_cards ?? const <Flashcard>[])
+          .where((c) => ids.contains(c.id))
+          .toList();
+      return _bulk().delete(cards, onProgress: onProgress);
+    });
+  }
+
   Future<void> _pickFilterTags() async {
     final result = await showModalBottomSheet<PackCardFilter>(
       context: context,
@@ -276,6 +405,11 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
             onPressed: () =>
                 context.router.push(CreateFlashcardRoute(pack: _pack)),
             icon: const Icon(Icons.add),
+          ),
+          IconButton(
+            tooltip: "Undo last import",
+            onPressed: _loading ? null : _undoLastImport,
+            icon: const Icon(Icons.history),
           ),
         ],
       ),
@@ -831,3 +965,29 @@ class _EmptyPack extends StatelessWidget {
     );
   }
 }
+
+/// " on 6 Dec 2026, 21:00–21:20", when the import was made.
+String importTimeText(LastImport found) {
+  final from = found.from;
+  final to = found.to;
+  if (from == null || to == null) return '';
+  final day = DateFormat('d MMM y');
+  final time = DateFormat('HH:mm');
+  final start = from.toLocal();
+  final end = to.toLocal();
+  if (day.format(start) != day.format(end)) {
+    return " between ${day.format(start)} ${time.format(start)} and "
+        "${day.format(end)} ${time.format(end)}";
+  }
+  final range = time.format(start) == time.format(end)
+      ? time.format(start)
+      : "${time.format(start)}–${time.format(end)}";
+  return " on ${day.format(start)}, $range";
+}
+
+/// A question as plain text, for a short preview.
+String plainQuestion(String question) => question
+    .replaceAll(RegExp(r'<[^>]*>'), ' ')
+    .replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '[picture]')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();

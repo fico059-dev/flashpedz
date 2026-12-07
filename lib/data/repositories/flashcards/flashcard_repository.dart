@@ -3,7 +3,8 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+import 'package:cloud_functions/cloud_functions.dart'
+    show FirebaseFunctionsException;
 import 'package:flashcards/data/services/api/dto/flashcards/custom_session/flashcard_ids/flashcard_ids_patch/flashcard_ids_patch_dto.dart';
 import 'package:flashcards/data/services/api/dto/flashcards/fcp_data/fcp_data_dto.dart';
 import 'package:flashcards/data/remote/cloud_function_service.dart';
@@ -624,6 +625,54 @@ class FlashcardRepository {
 
   /// Cards changed per request by [bulkUpdateTags].
   static const bulkChunk = 400;
+
+  /// The cards the last import added to the pack, to undo it.
+  Future<Result<LastImport>> lastImport(String packId) async {
+    try {
+      final data = await _flashcardService.lastImportedCards(packId);
+      DateTime? time(Object? ms) =>
+          ms is num ? DateTime.fromMillisecondsSinceEpoch(ms.toInt()) : null;
+      return Result.ok(
+        LastImport(
+          ids: [for (final id in data['ids'] as List) id as String],
+          from: time(data['from']),
+          to: time(data['to']),
+          examples: [for (final q in data['examples'] as List) q as String],
+        ),
+      );
+    } on Exception catch (error) {
+      return Result.error(error);
+    }
+  }
+
+  /// Deletes cards with a few server requests (400 cards each) instead of
+  /// one per card. Null when the server doesn't have the bulk delete yet
+  /// (functions not deployed): delete the cards one by one instead.
+  Future<({int deleted, int failed})?> bulkDeleteCards(
+    List<String> ids, {
+    void Function(int finished, int total)? onProgress,
+  }) async {
+    onProgress?.call(0, ids.length);
+    var deleted = 0;
+    var failed = 0;
+    for (var i = 0; i < ids.length; i += bulkChunk) {
+      final chunk = ids.skip(i).take(bulkChunk).toList();
+      try {
+        deleted += (await _flashcardService.bulkDeleteCards(chunk)).length;
+      } on FirebaseFunctionsException catch (error) {
+        if (error.code == 'not-found' && i == 0) return null;
+        failed += chunk.length;
+      } on Exception {
+        failed += chunk.length;
+      }
+      onProgress?.call(min(i + chunk.length, ids.length), ids.length);
+    }
+    // Pack lists and counts changed: read them again.
+    _adminPageCache.invalidateAll();
+    _packsCache.invalidate();
+    _adminPacksCache.invalidate();
+    return (deleted: deleted, failed: failed);
+  }
 
   /// Adds and removes tags on many cards with a few server requests (400
   /// cards each) instead of one per card. Null when the server doesn't
@@ -1268,4 +1317,21 @@ class FlashcardRepository {
       repoName: "flashcard",
     ).uid;
   }
+}
+
+/// The cards an import added to a pack, found to undo it.
+class LastImport {
+  final List<String> ids;
+  final DateTime? from;
+  final DateTime? to;
+
+  /// A few of their questions, to recognise the import.
+  final List<String> examples;
+
+  const LastImport({
+    required this.ids,
+    this.from,
+    this.to,
+    this.examples = const [],
+  });
 }

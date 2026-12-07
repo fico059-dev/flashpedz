@@ -37,11 +37,25 @@ class PackCardBulkActions {
   Future<BulkOutcome> delete(
     List<Flashcard> cards, {
     void Function(int finished, int total)? onProgress,
-  }) => _run(
-    cards,
-    (card) => _flashcardRepo.deleteFlashcardEverywhere(card),
-    onProgress,
-  );
+  }) async {
+    final fast = await _flashcardRepo.bulkDeleteCards(
+      cards.map((c) => c.id).toList(),
+      onProgress: onProgress,
+    );
+    if (fast != null) {
+      return BulkOutcome(
+        done: fast.deleted,
+        failed: fast.failed,
+        skipped: cards.length - fast.deleted - fast.failed,
+      );
+    }
+    // Older server: one card at a time.
+    return _run(
+      cards,
+      (card) => _flashcardRepo.deleteFlashcardEverywhere(card),
+      onProgress,
+    );
+  }
 
   Future<BulkOutcome> addTag(
     List<Flashcard> cards,

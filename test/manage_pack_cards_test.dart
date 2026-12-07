@@ -71,6 +71,26 @@ class _FakeCards implements FlashcardRepository {
   }
 
   int bulkRequests = 0;
+  int bulkDeletes = 0;
+
+  /// What the server would say the last import added.
+  LastImport lastImportFound = const LastImport(ids: []);
+
+  @override
+  Future<Result<LastImport>> lastImport(String packId) async =>
+      Result.ok(lastImportFound);
+
+  @override
+  Future<({int deleted, int failed})?> bulkDeleteCards(
+    List<String> ids, {
+    void Function(int finished, int total)? onProgress,
+  }) async {
+    bulkDeletes++;
+    deleted.addAll(ids);
+    cards = cards.where((c) => !ids.contains(c.id)).toList();
+    onProgress?.call(ids.length, ids.length);
+    return (deleted: ids.length, failed: 0);
+  }
 
   @override
   Future<Result<void>> deleteFlashcardEverywhere(Flashcard flashcard) async {
@@ -183,6 +203,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.deleted.toSet(), {'3', '4'});
+    // One request for both.
+    expect(repo.bulkDeletes, 1);
     expect(find.text('2 cards'), findsOneWidget);
+  });
+
+  testWidgets('undo the last import: shows it, then removes its cards', (
+    tester,
+  ) async {
+    await pump(tester);
+    repo.lastImportFound = LastImport(
+      ids: ['3', '4'],
+      from: DateTime(2026, 12, 6, 21, 0),
+      to: DateTime(2026, 12, 6, 21, 20),
+      examples: ['<b>Asthma</b> steps', 'Croup management'],
+    );
+    await tester.tap(find.byTooltip('Undo last import'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The last import added 2 cards to Pediatrics on 6 Dec 2026, '
+        '21:00–21:20.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('•  Asthma steps'), findsOneWidget);
+
+    // Cancel changes nothing.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repo.deleted, isEmpty);
+
+    await tester.tap(find.byTooltip('Undo last import'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove 2 cards'));
+    await tester.pumpAndSettle();
+    expect(repo.deleted.toSet(), {'3', '4'});
+    expect(find.textContaining('2 removed'), findsOneWidget);
+    expect(find.text('2 cards'), findsOneWidget);
+  });
+
+  testWidgets('undo with no imported cards says so', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('Undo last import'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing to undo'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(repo.deleted, isEmpty);
   });
 }

@@ -173,6 +173,12 @@ class FlashcardService {
 
   /// Adds and removes tags on many cards in one request (at most 400).
   /// Returns the ids of the cards that changed.
+  Future<Map<String, dynamic>> lastImportedCards(String packId) =>
+      _functions.lastImportedCards(packId);
+
+  Future<List<String>> bulkDeleteCards(List<String> flashcardIds) =>
+      _functions.bulkDeleteCards(flashcardIds);
+
   Future<List<String>> bulkUpdateCardTags({
     required List<String> flashcardIds,
     List<String> addTags = const [],

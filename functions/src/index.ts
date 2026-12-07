@@ -18,6 +18,10 @@ import {deleteFlashcardEverywhereHandler} from "./handlers/deleteFlashcardEveryw
 import {updateFlashcardEverywhereHandler} from "./handlers/updateFlashcardEverywhere";
 import {bulkUpdateCardTagsHandler} from "./handlers/bulkUpdateCardTags";
 import {
+  bulkDeleteCardsHandler,
+  lastImportedCardsHandler,
+} from "./handlers/importUndo";
+import {
   countCustomSessionCardsHandler,
   createCustomSessionHandler,
 } from "./handlers/createCustomSession";
@@ -83,6 +87,14 @@ export const deleteFlashcardEverywhere = onCall(
 );
 export const updateFlashcardEverywhere = onCall(
   updateFlashcardEverywhereHandler,
+);
+export const lastImportedCards = onCall(
+  {memory: "512MiB", timeoutSeconds: 120},
+  lastImportedCardsHandler,
+);
+export const bulkDeleteCards = onCall(
+  {memory: "512MiB", timeoutSeconds: 300},
+  bulkDeleteCardsHandler,
 );
 export const bulkUpdateCardTags = onCall(
   {memory: "512MiB", timeoutSeconds: 300},
