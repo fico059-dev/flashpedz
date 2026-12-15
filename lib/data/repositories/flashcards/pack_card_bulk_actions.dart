@@ -62,13 +62,26 @@ class PackCardBulkActions {
     Tag tag, {
     void Function(int finished, int total)? onProgress,
   }) async {
+    // A card has one topic: adding a topic replaces the one it had.
+    final replaced = tag.isTopic
+        ? {
+            for (final c in cards)
+              for (final t in c.tags)
+                if (t.isTopic && t.id != tag.id) t,
+          }
+        : const <Tag>{};
     final todo = cards
-        .where((c) => !c.tags.any((t) => t.id == tag.id))
+        .where(
+          (c) =>
+              !c.tags.any((t) => t.id == tag.id) ||
+              c.tags.any(replaced.contains),
+        )
         .toList();
     final allTags = await _allTags();
     final fast = await _flashcardRepo.bulkUpdateTags(
       cards: todo,
       add: [tag],
+      remove: replaced.toList(),
       allAvailableTags: allTags,
       onProgress: onProgress,
     );
@@ -80,7 +93,7 @@ class PackCardBulkActions {
         packId: card.packId,
         flashcardId: card.id,
         allAvailableTags: allTags,
-        selectedTags: [...card.tags, tag],
+        selectedTags: withTag(card.tags, tag),
         oldTags: card.tags,
       ),
       onProgress,
@@ -182,3 +195,10 @@ class PackCardBulkActions {
     return BulkOutcome(done: done, failed: failed);
   }
 }
+
+/// A card's tags with [tag] added; a topic replaces the card's topic.
+List<Tag> withTag(List<Tag> tags, Tag tag) => [
+  for (final t in tags)
+    if (!(tag.isTopic && t.isTopic) && t.id != tag.id) t,
+  tag,
+];

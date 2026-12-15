@@ -86,11 +86,14 @@ void main() {
         );
     // c already has it.
     final (ids, add, remove) = repo.bulkCalls.single;
-    expect([ids, add, remove], [
-      ['a', 'b'],
-      ['dara'],
-      isEmpty,
-    ]);
+    expect(
+      [ids, add, remove],
+      [
+        ['a', 'b'],
+        ['dara'],
+        isEmpty,
+      ],
+    );
     expect(repo.oneByOne, isEmpty);
     expect((outcome.done, outcome.skipped, outcome.failed), (2, 1, 0));
     expect(progress.last, (2, 2));
@@ -103,11 +106,14 @@ void main() {
       tagRepo: _Tags(),
     ).removeTag(cards, Tag.fromId('cardio'));
     final (ids, add, remove) = repo.bulkCalls.single;
-    expect([ids, add, remove], [
-      ['a'],
-      isEmpty,
-      ['cardio'],
-    ]);
+    expect(
+      [ids, add, remove],
+      [
+        ['a'],
+        isEmpty,
+        ['cardio'],
+      ],
+    );
     expect((outcome.done, outcome.skipped), (1, 2));
   });
 
@@ -119,5 +125,58 @@ void main() {
     ).addTag(cards, Tag.fromId('dara'));
     expect(repo.oneByOne, ['a', 'b']);
     expect(outcome.done, 2);
+  });
+
+  test('a topic replaces the cards\' topic; references add up', () async {
+    final repo = _Cards();
+    final topicCards = [
+      _card('a', ['topic--renal', 'dara']),
+      _card('b', ['topic--cardiology']),
+      _card('c', []),
+    ];
+    final outcome = await PackCardBulkActions(
+      flashcardRepo: repo,
+      tagRepo: _Tags(),
+    ).addTag(topicCards, Tag.topic('Cardiology'));
+    final (ids, add, remove) = repo.bulkCalls.single;
+    // b already has it and no other topic: left alone.
+    expect(
+      [ids, add, remove],
+      [
+        ['a', 'c'],
+        ['topic--cardiology'],
+        ['topic--renal'],
+      ],
+    );
+    expect(outcome.done, 2);
+    expect(
+      withTag([
+        Tag.fromId('topic--renal'),
+        Tag.fromId('dara'),
+      ], Tag.topic('Cardiology')).map((t) => t.id),
+      ['dara', 'topic--cardiology'],
+    );
+    expect(
+      withTag([
+        Tag.reference('AAP 2024'),
+      ], Tag.reference('Nelson 22e')).map((t) => t.id),
+      ['ref--AAP__2024', 'ref--Nelson__22e'],
+    );
+  });
+
+  test('references are named and kept apart from tags and topics', () {
+    final ref = Tag.reference('Nelson 22e');
+    expect(ref.id, 'ref--Nelson__22e');
+    expect(ref.name, 'Ref: Nelson 22e');
+    expect(ref.referenceName, 'Nelson 22e');
+    expect(ref.isReference, isTrue);
+    expect(ref.isTopic || ref.isPlain, isFalse);
+    expect(Tag.fromId('ref--Nelson__22e'), ref);
+    expect(
+      Tag.referenceIn([Tag.reference('AAP 2024')], 'aap  2024').name,
+      'Ref: AAP 2024',
+    );
+    expect(Tag.topic('Renal').isReference, isFalse);
+    expect(Tag.fromName('dara').isPlain, isTrue);
   });
 }

@@ -274,4 +274,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.deleted, isEmpty);
   });
+
+  testWidgets('bulk: set a topic, then add a reference', (tester) async {
+    await pump(tester);
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add tag'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Topic'));
+    await tester.pumpAndSettle();
+    expect(find.text('Set topic of selected cards'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Cardiology');
+    await tester.tap(find.widgetWithText(FilledButton, 'Set topic'));
+    await tester.pumpAndSettle();
+    expect(repo.updates['1'], contains('topic--cardiology'));
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add tag'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reference'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Nelson 22e');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    expect(
+      repo.updates['2'],
+      containsAll(['topic--cardiology', 'ref--Nelson__22e']),
+    );
+  });
 }

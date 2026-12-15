@@ -237,9 +237,7 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
         final ids = cards.map((c) => c.id).toSet();
         return [
           for (final c in all)
-            ids.contains(c.id) && !c.tags.any((t) => t.id == tag.id)
-                ? c.copyWith(tags: [...c.tags, tag])
-                : c,
+            ids.contains(c.id) ? c.copyWith(tags: withTag(c.tags, tag)) : c,
         ];
       },
     );
@@ -943,7 +941,11 @@ class _TagFilterSheetState extends State<_TagFilterSheet> {
   }
 }
 
-/// Asks for the tag to add: an existing one or a new name.
+/// What the bulk "Add" sets on the selected cards.
+enum _AddKind { tag, topic, reference }
+
+/// Asks for the tag, topic or reference to add: an existing one or a new
+/// name.
 Future<Tag?> _pickNewTag(BuildContext context) async {
   final result = await context.read<TagRepository>().getAllTags();
   if (!context.mounted) return null;
@@ -952,60 +954,140 @@ Future<Tag?> _pickNewTag(BuildContext context) async {
     Error() => <Tag>[],
   };
   final controller = TextEditingController();
+  var kind = _AddKind.tag;
+  bool fits(Tag t) => switch (kind) {
+    _AddKind.tag => t.isPlain,
+    _AddKind.topic => t.isTopic,
+    _AddKind.reference => t.isReference,
+  };
+  String label(Tag t) => switch (kind) {
+    _AddKind.tag => t.name,
+    _AddKind.topic => t.topicName,
+    _AddKind.reference => t.referenceName,
+  };
   final tag = await showDialog<Tag>(
     context: context,
-    builder: (context) {
-      void submit() {
-        final name = controller.text.trim();
-        if (name.isEmpty) return;
-        final existing = allTags.where(
-          (t) => t.name.toLowerCase() == name.toLowerCase() || t.id == name,
-        );
-        Navigator.of(
-          context,
-        ).pop(existing.isNotEmpty ? existing.first : Tag.fromName(name));
-      }
+    builder: (context) => StatefulBuilder(
+      builder: (context, setDialogState) {
+        void submit() {
+          var name = controller.text.trim();
+          // "Topic: Cardiology" or "Ref: Nelson" typed or picked.
+          var chosen = kind;
+          for (final (prefix, k) in [
+            ('topic:', _AddKind.topic),
+            ('ref:', _AddKind.reference),
+          ]) {
+            if (name.toLowerCase().startsWith(prefix)) {
+              name = name.substring(prefix.length).trim();
+              chosen = k;
+            }
+          }
+          if (name.isEmpty) return;
+          switch (chosen) {
+            case _AddKind.topic:
+              Navigator.of(context).pop(Tag.topic(name));
+            case _AddKind.reference:
+              Navigator.of(context).pop(Tag.referenceIn(allTags, name));
+            case _AddKind.tag:
+              final existing = allTags.where(
+                (t) =>
+                    t.isPlain &&
+                    (t.name.toLowerCase() == name.toLowerCase() ||
+                        t.id == name),
+              );
+              Navigator.of(
+                context,
+              ).pop(existing.isNotEmpty ? existing.first : Tag.fromName(name));
+          }
+        }
 
-      return AlertDialog(
-        title: const Text("Add tag to selected cards"),
-        content: SizedBox(
-          width: 400,
-          child: Autocomplete<Tag>(
-            displayStringForOption: (tag) => tag.name,
-            optionsBuilder: (value) {
-              final text = value.text.trim().toLowerCase();
-              if (text.isEmpty) return const [];
-              return allTags
-                  .where((t) => t.name.toLowerCase().contains(text))
-                  .take(20);
-            },
-            onSelected: (tag) => controller.text = tag.name,
-            fieldViewBuilder: (context, fieldController, focusNode, _) {
-              fieldController.addListener(
-                () => controller.text = fieldController.text,
-              );
-              return TextField(
-                controller: fieldController,
-                focusNode: focusNode,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: "Tag name",
-                  helperText: "Pick an existing tag or type a new one",
+        return AlertDialog(
+          title: Text(switch (kind) {
+            _AddKind.tag => "Add tag to selected cards",
+            _AddKind.topic => "Set topic of selected cards",
+            _AddKind.reference => "Add reference to selected cards",
+          }),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                SegmentedButton<_AddKind>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: _AddKind.tag, label: Text("Tag")),
+                    ButtonSegment(value: _AddKind.topic, label: Text("Topic")),
+                    ButtonSegment(
+                      value: _AddKind.reference,
+                      label: Text("Reference"),
+                    ),
+                  ],
+                  selected: {kind},
+                  onSelectionChanged: (value) =>
+                      setDialogState(() => kind = value.first),
                 ),
-                onSubmitted: (_) => submit(),
-              );
-            },
+                if (kind == _AddKind.topic)
+                  Text(
+                    "Each card has one topic: this replaces the card's topic.",
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                Autocomplete<Tag>(
+                  key: ValueKey(kind),
+                  displayStringForOption: label,
+                  optionsBuilder: (value) {
+                    final text = value.text.trim().toLowerCase();
+                    if (text.isEmpty) return const [];
+                    return allTags
+                        .where(
+                          (t) =>
+                              fits(t) && label(t).toLowerCase().contains(text),
+                        )
+                        .take(20);
+                  },
+                  onSelected: (tag) => controller.text = label(tag),
+                  fieldViewBuilder: (context, fieldController, focusNode, _) {
+                    fieldController.addListener(
+                      () => controller.text = fieldController.text,
+                    );
+                    return TextField(
+                      controller: fieldController,
+                      focusNode: focusNode,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        labelText: switch (kind) {
+                          _AddKind.tag => "Tag name",
+                          _AddKind.topic => "Topic",
+                          _AddKind.reference => "Reference",
+                        },
+                        hintText: switch (kind) {
+                          _AddKind.tag => null,
+                          _AddKind.topic => "e.g. Cardiology",
+                          _AddKind.reference => "e.g. Nelson 22e",
+                        },
+                        helperText: "Pick an existing one or type a new one",
+                      ),
+                      onSubmitted: (_) => submit(),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text("Cancel"),
-          ),
-          FilledButton(onPressed: submit, child: const Text("Add")),
-        ],
-      );
-    },
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text("Cancel"),
+            ),
+            FilledButton(
+              onPressed: submit,
+              child: Text(kind == _AddKind.topic ? "Set topic" : "Add"),
+            ),
+          ],
+        );
+      },
+    ),
   );
   controller.dispose();
   return tag;

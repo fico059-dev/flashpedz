@@ -39,14 +39,17 @@ class Tag extends Equatable {
     if (tag.toLowerCase().startsWith(topicTagPrefix)) {
       return 'Topic: ${_displayName(tag.substring(topicTagPrefix.length))}';
     }
+    if (tag.toLowerCase().startsWith(referenceTagPrefix)) {
+      // Spelled as typed (AAP, NeoReviews).
+      return 'Ref: ${tag.substring(referenceTagPrefix.length).replaceAll('__', ' ')}';
+    }
     return tag
         .replaceAll('__', ' ') // Convert internal separator to space
         .split(' ')
         .map(
-          (word) =>
-              word.isEmpty
-                  ? ''
-                  : '${word[0].toUpperCase()}${word.substring(1)}',
+          (word) => word.isEmpty
+              ? ''
+              : '${word[0].toUpperCase()}${word.substring(1)}',
         )
         .join(' ');
   }
@@ -56,12 +59,45 @@ class Tag extends Equatable {
   bool get isTopic => id.startsWith(topicTagPrefix);
 
   /// The topic's name without "Topic: ".
-  String get topicName => isTopic
-      ? Tag.fromId(id.substring(topicTagPrefix.length)).name
-      : name;
+  String get topicName =>
+      isTopic ? Tag.fromId(id.substring(topicTagPrefix.length)).name : name;
 
   /// The tag holding the topic [name].
-  factory Tag.topic(String name) => Tag.fromName('$topicTagPrefix${name.trim()}');
+  factory Tag.topic(String name) =>
+      Tag.fromName('$topicTagPrefix${name.trim()}');
+
+  /// A source the card comes from (e.g. Nelson 22e, AAP 2024), kept as a
+  /// tag with a prefix like topics. A card can have several.
+  bool get isReference => id.startsWith(referenceTagPrefix);
+
+  /// The reference's name without "Ref: ".
+  String get referenceName => isReference
+      ? id.substring(referenceTagPrefix.length).replaceAll('__', ' ')
+      : name;
+
+  /// The tag holding the reference [name], spelled as typed.
+  factory Tag.reference(String name) {
+    final words = name.trim().split(RegExp(r'\s+')).join(' ');
+    return Tag(
+      id: '$referenceTagPrefix${words.replaceAll(' ', '__')}',
+      name: 'Ref: $words',
+    );
+  }
+
+  /// The reference among [existing] with this name whatever its case
+  /// (so "aap 2024" reuses "AAP 2024"), or a new one.
+  static Tag referenceIn(Iterable<Tag> existing, String name) {
+    final wanted = Tag.reference(name);
+    for (final tag in existing) {
+      if (tag.isReference && tag.id.toLowerCase() == wanted.id.toLowerCase()) {
+        return tag;
+      }
+    }
+    return wanted;
+  }
+
+  /// An ordinary tag (not a topic or a reference).
+  bool get isPlain => !isTopic && !isReference;
 
   @override
   List<Object?> get props => [id, name];
@@ -69,6 +105,7 @@ class Tag extends Equatable {
 
 /// Tag ids starting with this are topics.
 const topicTagPrefix = 'topic--';
+const referenceTagPrefix = 'ref--';
 
 Map<String, int> updatePackTagCounts(
   Map<String, int> packTagsMap,
@@ -149,10 +186,9 @@ Map<String, int> removeTagsFromPackMap(
 extension TagListX on List<Tag> {
   List<String> toIdList() => map((tag) => tag.id).toList();
 
-  List<TagDto> findNewTagsDto(List<Tag> allAvailableTags) =>
-      where(
-        (tag) => !allAvailableTags.contains(tag),
-      ).map(TagDto.fromTagDomain).toList();
+  List<TagDto> findNewTagsDto(List<Tag> allAvailableTags) => where(
+    (tag) => !allAvailableTags.contains(tag),
+  ).map(TagDto.fromTagDomain).toList();
 
   List<Tag> findNewTags(List<Tag> allAvailableTags) =>
       where((tag) => !allAvailableTags.contains(tag)).toList();

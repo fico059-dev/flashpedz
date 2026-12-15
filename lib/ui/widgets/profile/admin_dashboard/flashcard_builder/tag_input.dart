@@ -71,10 +71,24 @@ class _TagInputState extends State<TagInput> {
           onChanged: _setTopic,
         ),
         const SizedBox(height: 14),
+        _ReferenceField(
+          references: widget.selectedTags.where((t) => t.isReference).toList(),
+          suggestions: widget.suggestedTags
+              .where((t) => t.isReference)
+              .toList(),
+          onAdded: (name) {
+            final tag = Tag.referenceIn(widget.suggestedTags, name);
+            if (!widget.selectedTags.contains(tag)) {
+              widget.onTagAdded?.call(tag);
+            }
+          },
+          onRemoved: _removeTag,
+        ),
+        const SizedBox(height: 14),
         Wrap(
           spacing: 5,
           children: widget.selectedTags
-              .where((tag) => !tag.isTopic)
+              .where((tag) => tag.isPlain)
               .map(
                 (tag) =>
                     TagChip(label: tag.name, onDeleted: () => _removeTag(tag)),
@@ -95,7 +109,7 @@ class _TagInputState extends State<TagInput> {
             if (input.isEmpty) return const Iterable<Tag>.empty();
 
             return widget.suggestedTags.where(
-              (tag) => !tag.isTopic && tag.name.toLowerCase().contains(input),
+              (tag) => tag.isPlain && tag.name.toLowerCase().contains(input),
             );
           },
           displayStringForOption: (Tag tag) => tag.name,
@@ -266,6 +280,120 @@ class _TopicFieldState extends State<_TopicField> {
           ),
         );
       },
+    );
+  }
+}
+
+/// The card's references (where it comes from): several are allowed.
+class _ReferenceField extends StatefulWidget {
+  final List<Tag> references;
+  final List<Tag> suggestions;
+  final void Function(String name) onAdded;
+  final void Function(Tag tag) onRemoved;
+
+  const _ReferenceField({
+    required this.references,
+    required this.suggestions,
+    required this.onAdded,
+    required this.onRemoved,
+  });
+
+  static const maxLength = 60;
+
+  @override
+  State<_ReferenceField> createState() => _ReferenceFieldState();
+}
+
+class _ReferenceFieldState extends State<_ReferenceField> {
+  final _focus = FocusNode();
+  TextEditingController? _controller;
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _add(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    widget.onAdded(trimmed);
+    _controller?.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.references.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Wrap(
+              spacing: 5,
+              children: [
+                for (final tag in widget.references)
+                  TagChip(
+                    label: tag.name,
+                    onDeleted: () => widget.onRemoved(tag),
+                  ),
+              ],
+            ),
+          ),
+        RawAutocomplete<Tag>(
+          focusNode: _focus,
+          textEditingController: _controller ??= TextEditingController(),
+          optionsBuilder: (value) {
+            final input = value.text.trim().toLowerCase();
+            if (input.isEmpty) return const Iterable<Tag>.empty();
+            return widget.suggestions.where(
+              (t) =>
+                  !widget.references.contains(t) &&
+                  t.referenceName.toLowerCase().contains(input),
+            );
+          },
+          displayStringForOption: (tag) => tag.referenceName,
+          onSelected: (tag) => _add(tag.referenceName),
+          fieldViewBuilder: (context, controller, focusNode, _) => TextField(
+            controller: controller,
+            focusNode: focusNode,
+            maxLength: _ReferenceField.maxLength,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.menu_book_outlined, size: 22),
+              labelText: 'References (optional)',
+              hintText: 'e.g. Nelson 22e, AAP 2024',
+              helperText: 'Press Enter after each one',
+              border: OutlineInputBorder(),
+              counterText: '',
+            ),
+            onSubmitted: _add,
+          ),
+          optionsViewBuilder: (context, onSelected, options) => Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 4,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: 200,
+                  maxWidth: 400,
+                ),
+                child: ListView(
+                  padding: EdgeInsets.zero,
+                  shrinkWrap: true,
+                  children: [
+                    for (final tag in options)
+                      ListTile(
+                        dense: true,
+                        title: Text(tag.referenceName),
+                        onTap: () => onSelected(tag),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
