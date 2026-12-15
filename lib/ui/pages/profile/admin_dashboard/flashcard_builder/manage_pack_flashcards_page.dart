@@ -53,7 +53,32 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
   @override
   void initState() {
     super.initState();
+    // Shown at once from last time; refreshed in the background.
+    _cards = context.read<FlashcardRepository>().cachedPackCards(_pack.packId);
     _load();
+  }
+
+  /// Keeps the list (with the changes made here) for next time.
+  void _remember() {
+    final cards = _cards;
+    if (cards != null) {
+      context.read<FlashcardRepository>().rememberPackCards(
+        _pack.packId,
+        cards,
+      );
+    }
+  }
+
+  /// Changes cards in the list without reading the pack again.
+  void _patch(List<Flashcard> Function(List<Flashcard> cards) change) {
+    final cards = _cards;
+    if (cards == null) return;
+    setState(() {
+      _cards = change(cards);
+      final ids = _cards!.map((c) => c.id).toSet();
+      _selected.retainWhere(ids.contains);
+    });
+    _remember();
   }
 
   @override
@@ -69,7 +94,16 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
     });
     final result = await context
         .read<FlashcardRepository>()
-        .getAllFlashcardsInPack(_pack.packId);
+        .getAllFlashcardsInPack(
+          _pack.packId,
+          // The first cards are shown while the rest load (unless last
+          // time's list is shown meanwhile).
+          onPage: (soFar) {
+            if (mounted && (_cards == null || _cards!.length < soFar.length)) {
+              setState(() => _cards = soFar);
+            }
+          },
+        );
     if (!mounted) return;
     setState(() {
       _loading = false;
@@ -103,13 +137,27 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
   }
 
   Future<void> _edit(Flashcard card) async {
+    final repo = context.read<FlashcardRepository>();
     final saved = await showUpdateFlashcardBottomSheet(context, card);
-    if (saved == true) await _load();
+    if (saved != true) return;
+    // Only this card is read again, not the whole pack.
+    final fresh = await repo.getFlashcard(card.id);
+    if (!mounted) return;
+    switch (fresh) {
+      case Ok<Flashcard>(:final value):
+        _patch(
+          (cards) => [for (final c in cards) c.id == value.id ? value : c],
+        );
+      case Error<Flashcard>():
+        await _load();
+    }
   }
 
   Future<void> _deleteOne(Flashcard card) async {
     final deleted = await showDeleteFlashcardDialog(context, card);
-    if (deleted == true) await _load();
+    if (deleted == true) {
+      _patch((cards) => cards.where((c) => c.id != card.id).toList());
+    }
   }
 
   PackCardBulkActions _bulk() => PackCardBulkActions(
@@ -124,8 +172,11 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
     Future<BulkOutcome> Function(
       void Function(int finished, int total) onProgress,
     )
-    action,
-  ) async {
+    action, {
+    // How the list changes when every card succeeded; otherwise the pack
+    // is read again.
+    List<Flashcard> Function(List<Flashcard> cards)? patch,
+  }) async {
     final progress = ValueNotifier<(int, int)>((0, _selected.length));
     final navigator = Navigator.of(context, rootNavigator: true);
     showDialog<void>(
@@ -165,6 +216,11 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(outcome.describe(verb))));
+    if (outcome.failed == 0 && patch != null) {
+      _patch(patch);
+      setState(_selected.clear);
+      return;
+    }
     if (outcome.failed == 0) setState(_selected.clear);
     await _load();
   }
@@ -177,6 +233,15 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
       'Adding "${tag.name}"',
       'tagged',
       (onProgress) => _bulk().addTag(cards, tag, onProgress: onProgress),
+      patch: (all) {
+        final ids = cards.map((c) => c.id).toSet();
+        return [
+          for (final c in all)
+            ids.contains(c.id) && !c.tags.any((t) => t.id == tag.id)
+                ? c.copyWith(tags: [...c.tags, tag])
+                : c,
+        ];
+      },
     );
   }
 
@@ -207,6 +272,15 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
       'Removing "${tag.name}"',
       'untagged',
       (onProgress) => _bulk().removeTag(cards, tag, onProgress: onProgress),
+      patch: (all) {
+        final ids = cards.map((c) => c.id).toSet();
+        return [
+          for (final c in all)
+            ids.contains(c.id)
+                ? c.copyWith(tags: c.tags.where((t) => t.id != tag.id).toList())
+                : c,
+        ];
+      },
     );
   }
 
@@ -241,6 +315,10 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
       'Deleting cards',
       'deleted',
       (onProgress) => _bulk().delete(cards, onProgress: onProgress),
+      patch: (all) {
+        final ids = cards.map((c) => c.id).toSet();
+        return all.where((c) => !ids.contains(c.id)).toList();
+      },
     );
   }
 
@@ -369,7 +447,7 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
           .where((c) => ids.contains(c.id))
           .toList();
       return _bulk().delete(cards, onProgress: onProgress);
-    });
+    }, patch: (all) => all.where((c) => !ids.contains(c.id)).toList());
   }
 
   Future<void> _pickFilterTags() async {

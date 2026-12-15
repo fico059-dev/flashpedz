@@ -88,35 +88,36 @@ export const updateFlashcardEverywhereHandler = async (
         shouldDeleteQuestion,
       );
 
-    await updateFlashcardSnapshots(
-      flashcardId,
-      updateDto,
-      answerImageUrl,
-      questionImageUrl,
-    );
-    await updateFlashcardSnapshotReport(
-      flashcardId,
-      updateDto,
-      answerImageUrl,
-      questionImageUrl,
-    );
-
-    if (updateDto.tags) {
-      await updateFlashcardAndPack(
+    // The card itself, the students' copies of it and its report are
+    // updated at the same time (they don't depend on each other).
+    await Promise.all([
+      updateDto.tags ?
+        updateFlashcardAndPack(
+          flashcardId,
+          updateDto,
+          questionImageUrl,
+          answerImageUrl,
+        ) :
+        // If no tags are updated, just update the flashcard itself
+        updateFlashcard(
+          flashcardSnapshot!.ref,
+          updateDto,
+          answerImageUrl,
+          questionImageUrl,
+        ),
+      updateFlashcardSnapshots(
         flashcardId,
         updateDto,
         answerImageUrl,
         questionImageUrl,
-      );
-    } else {
-      // If no tags are updated, just update the flashcard itself
-      await updateFlashcard(
-        flashcardSnapshot!.ref,
+      ),
+      updateFlashcardSnapshotReport(
+        flashcardId,
         updateDto,
         answerImageUrl,
         questionImageUrl,
-      );
-    }
+      ),
+    ]);
   } catch (error: any) {
     if (error instanceof HttpsError) throw error;
 
@@ -361,7 +362,7 @@ async function updateFlashcardSnapshotReport(
     updateData["flashcardSnapshot.questionImageUrl"] = questionImageUrl;
   }
 
-  query.update(updateData);
+  await query.update(updateData);
 
   logger.info("Successfully updated flashcard report document", {
     docPath: query.path,

@@ -28,27 +28,48 @@ SearchResultWithTags<T> searchLocally<T>({
   required String query,
   required List<String> tagIds,
   required int page,
-}) {
-  final words = query
-      .toLowerCase()
-      .split(RegExp(r'\s+'))
-      .where((word) => word.isNotEmpty)
-      .toList();
+}) => searchPage(
+  matches: matchItems(items: items, query: query, tagIds: tagIds),
+  allTagIds: allTagIdsOf(items),
+  page: page,
+);
 
-  final matches = items
+/// The words of a search, lowercase.
+List<String> searchWords(String query) => query
+    .toLowerCase()
+    .split(RegExp(r'\s+'))
+    .where((word) => word.isNotEmpty)
+    .toList();
+
+/// The items with every word of [query] and every tag in [tagIds].
+List<LocalSearchItem<T>> matchItems<T>({
+  required Iterable<LocalSearchItem<T>> items,
+  required String query,
+  required List<String> tagIds,
+}) {
+  final words = searchWords(query);
+  return items
       .where(
         (item) =>
             words.every(item.text.contains) &&
             tagIds.every(item.tagIds.contains),
       )
       .toList();
+}
 
-  final counts = <String, int>{};
-  for (final item in items) {
-    for (final tag in item.tagIds) {
-      counts.putIfAbsent(tag, () => 0);
-    }
-  }
+/// Every tag any item has.
+Set<String> allTagIdsOf<T>(Iterable<LocalSearchItem<T>> items) => {
+  for (final item in items) ...item.tagIds,
+};
+
+/// One page of [matches], with the tag counts of all of them (every tag
+/// in [allTagIds] is listed, with 0 when no match has it).
+SearchResultWithTags<T> searchPage<T>({
+  required List<LocalSearchItem<T>> matches,
+  required Set<String> allTagIds,
+  required int page,
+}) {
+  final counts = <String, int>{for (final tag in allTagIds) tag: 0};
   for (final item in matches) {
     for (final tag in item.tagIds) {
       counts[tag] = counts[tag]! + 1;

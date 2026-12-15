@@ -3,7 +3,7 @@ import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 const throttleDuration = Duration(milliseconds: 100);
-const debounceDuration = Duration(milliseconds: 350);
+const debounceDuration = Duration(milliseconds: 200);
 
 EventTransformer<E> throttleDroppable<E>(Duration duration) {
   return (events, mapper) {

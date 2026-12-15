@@ -85,7 +85,9 @@ export const deletePackWithCards = onCall(
 export const deleteFlashcardEverywhere = onCall(
   deleteFlashcardEverywhereHandler,
 );
+// More memory comes with a faster processor (and quicker starts).
 export const updateFlashcardEverywhere = onCall(
+  {memory: "512MiB"},
   updateFlashcardEverywhereHandler,
 );
 export const lastImportedCards = onCall(

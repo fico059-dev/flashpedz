@@ -19,9 +19,28 @@ class _FakeCards implements FlashcardRepository {
 
   _FakeCards(this.cards);
 
+  int packReads = 0;
+  List<Flashcard>? remembered;
+
   @override
-  Future<Result<List<Flashcard>>> getAllFlashcardsInPack(String packId) async =>
-      Result.ok(List.of(cards));
+  Future<Result<List<Flashcard>>> getAllFlashcardsInPack(
+    String packId, {
+    void Function(List<Flashcard> soFar)? onPage,
+  }) async {
+    packReads++;
+    return Result.ok(List.of(cards));
+  }
+
+  @override
+  List<Flashcard>? cachedPackCards(String packId) => remembered;
+
+  @override
+  void rememberPackCards(String packId, List<Flashcard> cards) =>
+      remembered = List.of(cards);
+
+  @override
+  Future<Result<Flashcard>> getFlashcard(String flashcardId) async =>
+      Result.ok(cards.firstWhere((c) => c.id == flashcardId));
 
   @override
   Future<Result<void>> updateFlashcardEverywhere({
@@ -184,6 +203,8 @@ void main() {
     expect(repo.updates.keys.toSet(), {'1', '2', '3'});
     // One request for all of them.
     expect(repo.bulkRequests, 1);
+    // The list is updated in place, not read again.
+    expect(repo.packReads, 1);
     expect(repo.updates['2'], contains(Tag.fromName('Board review').id));
     expect(find.textContaining('3 tagged'), findsOneWidget);
     expect(find.textContaining('#Board'), findsNWidgets(3));
@@ -205,6 +226,7 @@ void main() {
     expect(repo.deleted.toSet(), {'3', '4'});
     // One request for both.
     expect(repo.bulkDeletes, 1);
+    expect(repo.packReads, 1);
     expect(find.text('2 cards'), findsOneWidget);
   });
 

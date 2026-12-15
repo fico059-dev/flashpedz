@@ -513,14 +513,34 @@ class FlashcardRepository {
   }
 
   /// Reads every flashcard of the pack straight from the server, for export.
-  Future<Result<List<Flashcard>>> getAllFlashcardsInPack(String packId) async {
-    const pageSize = 500;
+  /// The cards of each pack the editor loaded last, so opening it again
+  /// shows them at once (and refreshes in the background).
+  final _packCards = <String, List<Flashcard>>{};
+
+  /// The cards of the pack the editor loaded last time, if any.
+  List<Flashcard>? cachedPackCards(String packId) => _packCards[packId];
+
+  /// Keeps the editor's current list of a pack's cards (after changes made
+  /// in it) for the next time it opens.
+  void rememberPackCards(String packId, List<Flashcard> cards) =>
+      _packCards[packId] = List.of(cards);
+
+  /// All the cards of a pack. [onPage] gets the cards read so far after
+  /// each page, so the first ones can be shown while the rest load.
+  Future<Result<List<Flashcard>>> getAllFlashcardsInPack(
+    String packId, {
+    void Function(List<Flashcard> soFar)? onPage,
+  }) async {
+    // A small first page shows quickly; then bigger ones.
+    const firstPage = 300;
+    const pageSize = 1000;
     final flashcards = <Flashcard>[];
     DocumentSnapshot? lastDoc;
+    var limit = firstPage;
     while (true) {
       final result = await _flashcardService.getDocumentsByPackIdPagination(
         packId: packId,
-        limit: pageSize,
+        limit: limit,
         startAfter: lastDoc,
       );
       switch (result) {
@@ -531,8 +551,11 @@ class FlashcardRepository {
 
       flashcards.addAll(result.value.items.map((dto) => dto.toDomain()));
       lastDoc = result.value.lastDocument;
-      if (result.value.items.length < pageSize || lastDoc == null) break;
+      if (result.value.items.length < limit || lastDoc == null) break;
+      onPage?.call(List.unmodifiable(flashcards));
+      limit = pageSize;
     }
+    _packCards[packId] = List.of(flashcards);
     return Result.ok(flashcards);
   }
 

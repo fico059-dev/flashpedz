@@ -187,4 +187,36 @@ void main() {
     );
     expect(await repo.cardsByIds(['1']), isEmpty);
   });
+
+  test('typing on gives the same results as searching afresh', () async {
+    final typing = FlashcardsSearcherRepository(
+      flashcardsSearcherService: _Service(),
+    );
+    Future<List<String>> ids(
+      FlashcardsSearcherRepository repo,
+      String q,
+    ) async =>
+        ((await repo.searchFlashcards(query: q, tags: const [], page: 0)) as Ok)
+            .value
+            .hits
+            .map<String>((c) => c.objectID as String)
+            .toList();
+    for (final q in [
+      'p',
+      'pal',
+      'palivizumab',
+      'palivizumab d',
+      'palivizumab do',
+      'pali',
+      'pali chd',
+      'x',
+      '',
+    ]) {
+      final fresh = FlashcardsSearcherRepository(
+        flashcardsSearcherService: _Service(),
+      );
+      expect(await ids(typing, q), await ids(fresh, q), reason: q);
+    }
+    expect(await ids(typing, 'palivizumab dose'), ['2']);
+  });
 }

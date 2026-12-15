@@ -27,6 +27,8 @@ class FlashcardsSearcherRepository {
     _version = cards.version;
     _byId = {for (final card in cards.cards) card.objectID: card};
     _images = cards.images;
+    _allTagIds = null;
+    _lastSearch = null;
     _items = cards.cards
         .map(
           (card) => LocalSearchItem(
@@ -124,16 +126,54 @@ class FlashcardsSearcherRepository {
       };
     }
 
-    final items = packIds == null
-        ? _items!
-        : _items!.where((i) => packIds.contains(i.item.packId)).toList();
+    final tagIds = tags.map((tag) => tag.id).toList()..sort();
+    final scope = packIds == null ? '*' : (packIds.toList()..sort()).join(',');
+    final key = '$scope|${tagIds.join(',')}';
+    final words = searchWords(query).join(' ');
+    final last = _lastSearch;
+    List<LocalSearchItem<AlgoliaFlashcard>> matches;
+    if (last != null && last.items == _items && last.key == key) {
+      if (last.words == words) {
+        // Another page of the same search.
+        matches = last.matches;
+      } else if (words.startsWith(last.words)) {
+        // Typing on: only the cards that matched so far can match.
+        matches = matchItems(items: last.matches, query: query, tagIds: tagIds);
+      } else {
+        matches = _match(packIds, query, tagIds);
+      }
+    } else {
+      matches = _match(packIds, query, tagIds);
+    }
+    _lastSearch = (items: _items!, key: key, words: words, matches: matches);
     return Result.ok(
-      searchLocally(
-        items: items,
-        query: query,
-        tagIds: tags.map((tag) => tag.id).toList(),
+      searchPage(
+        matches: matches,
+        allTagIds: _allTagIds ??= allTagIdsOf(_items!),
         page: page,
       ),
     );
   }
+
+  List<LocalSearchItem<AlgoliaFlashcard>> _match(
+    Set<String>? packIds,
+    String query,
+    List<String> tagIds,
+  ) => matchItems(
+    items: packIds == null
+        ? _items!
+        : _items!.where((i) => packIds.contains(i.item.packId)),
+    query: query,
+    tagIds: tagIds,
+  );
+
+  /// The last search, so its next pages and longer queries reuse it.
+  ({
+    List<LocalSearchItem<AlgoliaFlashcard>> items,
+    String key,
+    String words,
+    List<LocalSearchItem<AlgoliaFlashcard>> matches,
+  })?
+  _lastSearch;
+  Set<String>? _allTagIds;
 }
