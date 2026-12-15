@@ -1,3 +1,4 @@
+import 'package:flashcards/data/services/offline/offline_downloads.dart';
 import 'package:flashcards/bloc/authorization/auth/auth_bloc.dart';
 import 'package:flashcards/bloc/profile/profile_reader/profile_reader_cubit.dart';
 import 'package:flashcards/bloc/theme/theme_cubit.dart';
@@ -258,6 +259,11 @@ class AppDependencies {
           packCache: _packsCache,
           studyLog: _studyLogStore,
           rewards: _studyRewards,
+        ),
+      ),
+      ChangeNotifierProvider(
+        create: (context) => OfflineDownloads(
+          uid: () => context.read<AuthService>().getCurrentUser()?.uid,
         ),
       ),
       ChangeNotifierProvider(

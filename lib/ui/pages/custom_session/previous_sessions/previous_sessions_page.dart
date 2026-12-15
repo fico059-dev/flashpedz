@@ -21,6 +21,8 @@ import 'package:flashcards/utils/result.dart';
 import 'package:flashcards/utils/firebase_error_mapper.dart';
 import 'package:flashcards/utils/util_functions.dart';
 import 'package:flashcards/ui/dialogs/previous_session/rename_session_dialog.dart';
+import 'package:flashcards/data/services/offline/offline_downloads.dart';
+import 'package:flashcards/ui/dialogs/offline/download_for_offline.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
@@ -250,6 +252,18 @@ class _ViewState extends State<_View> {
                                       onSessionRename(session),
                                   onBrowsePressed: () =>
                                       onSessionBrowse(session),
+                                  onDownloadPressed: OfflineDownloads.available
+                                      ? () => downloadForOffline(
+                                          context,
+                                          name: session.displayName,
+                                          download: (downloads, progress) =>
+                                              downloads.downloadExam(
+                                                sessionId: session.id,
+                                                name: session.displayName,
+                                                onProgress: progress,
+                                              ),
+                                        )
+                                      : null,
                                   onSaveAsSetPressed: () =>
                                       onSessionSaveAsSet(session),
                                   onTap: () => onSessionTap(session),

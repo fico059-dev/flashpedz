@@ -1,3 +1,4 @@
+import 'package:flashcards/data/services/offline/offline_pictures.dart';
 import 'package:flashcards/domain/models/flashcards/flashcard/flashcard.dart';
 import 'package:flutter/material.dart';
 
@@ -90,7 +91,7 @@ class _PictureHintState extends State<PictureHint> {
     _loading = true;
     Future.wait([
       for (final url in urls)
-        precacheImage(NetworkImage(url), context, onError: (_, _) {}),
+        precacheImage(cardPicture(url), context, onError: (_, _) {}),
     ]).whenComplete(() {
       if (mounted && widget.pictureUrls.join() == urls.join()) {
         setState(() => _loading = false);

@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flashcards/bloc/theme/theme_cubit.dart';
+import 'package:flashcards/data/services/offline/offline_mode.dart';
+import 'package:flashcards/data/services/offline/offline_pictures.dart';
 import 'package:flashcards/config/orientation_helper.dart';
 import 'package:flashcards/ui/widgets/core/theme_toggle_button.dart';
 import 'package:flutter/foundation.dart';
@@ -119,6 +122,23 @@ Future<void> _initialize(bool isDev) async {
     if (kIsWeb || Firebase.apps.isEmpty) {
       await Firebase.initializeApp(options: opts);
     }
+  }
+
+  // Offline study (phones and tablets): the database keeps a copy of what
+  // was read on the device (room for downloaded packs), downloaded
+  // pictures are found, and the app follows the connection.
+  if (!kIsWeb) {
+    _startupStep = 'offline study';
+    try {
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: 400 * 1024 * 1024,
+      );
+    } catch (_) {
+      // Already in use: keeps its settings.
+    }
+    await OfflinePictures.instance.init();
+    unawaited(OfflineMode.instance.start());
   }
 
   // app orientation

@@ -15,6 +15,9 @@ class PreviousSessionCard extends StatelessWidget {
   final VoidCallback? onRenamePressed;
   final VoidCallback? onBrowsePressed;
   final VoidCallback? onSaveAsSetPressed;
+
+  /// Downloads the exam for offline study (phones and tablets).
+  final VoidCallback? onDownloadPressed;
   final bool? hasCards;
   final VoidCallback? onTap;
 
@@ -28,6 +31,7 @@ class PreviousSessionCard extends StatelessWidget {
     this.onRenamePressed,
     this.onBrowsePressed,
     this.onSaveAsSetPressed,
+    this.onDownloadPressed,
     this.onTap,
   });
 
@@ -80,6 +84,7 @@ class PreviousSessionCard extends StatelessWidget {
                           onStart: onStartPressed,
                           onBrowse: onBrowsePressed,
                           onSaveAsSet: onSaveAsSetPressed,
+                          onDownload: onDownloadPressed,
                           onRename: onRenamePressed,
                           onReset: onResetPressed,
                           onDelete: onDeletePressed,
@@ -166,13 +171,22 @@ class PreviousSessionCard extends StatelessWidget {
   }
 }
 
-enum _SessionAction { start, browse, saveAsSet, rename, reset, delete }
+enum _SessionAction {
+  start,
+  browse,
+  saveAsSet,
+  download,
+  rename,
+  reset,
+  delete,
+}
 
 /// The session's options (instead of swiping the card).
 class _SessionMenu extends StatelessWidget {
   final VoidCallback? onStart;
   final VoidCallback? onBrowse;
   final VoidCallback? onSaveAsSet;
+  final VoidCallback? onDownload;
   final VoidCallback? onRename;
   final VoidCallback? onReset;
   final VoidCallback? onDelete;
@@ -181,6 +195,7 @@ class _SessionMenu extends StatelessWidget {
     this.onStart,
     this.onBrowse,
     this.onSaveAsSet,
+    this.onDownload,
     this.onRename,
     this.onReset,
     this.onDelete,
@@ -232,6 +247,7 @@ class _SessionMenu extends StatelessWidget {
           _SessionAction.start => onStart?.call(),
           _SessionAction.browse => onBrowse?.call(),
           _SessionAction.saveAsSet => onSaveAsSet?.call(),
+          _SessionAction.download => onDownload?.call(),
           _SessionAction.rename => onRename?.call(),
           _SessionAction.reset => onReset?.call(),
           _SessionAction.delete => _confirmDelete(context),
@@ -250,6 +266,13 @@ class _SessionMenu extends StatelessWidget {
             'Save as set',
             onSaveAsSet,
           ),
+          if (onDownload != null)
+            item(
+              _SessionAction.download,
+              Icons.download_for_offline_outlined,
+              'Download for offline',
+              onDownload,
+            ),
           item(_SessionAction.rename, Icons.edit_outlined, 'Rename', onRename),
           item(_SessionAction.reset, Icons.refresh, 'Reset progress', onReset),
           item(_SessionAction.delete, Icons.delete_outline, 'Delete', onDelete),

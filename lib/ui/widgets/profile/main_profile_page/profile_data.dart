@@ -12,6 +12,8 @@ import 'package:flashcards/ui/theme/theme_extensions.dart';
 import 'package:flashcards/ui/widgets/profile/profile_menu_widget.dart';
 import 'package:flashcards/ui/widgets/rewards/study_rewards_widgets.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flashcards/data/services/offline/offline_downloads.dart';
+import 'package:flashcards/ui/pages/offline/offline_downloads_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flashcards/l10n/app_localizations.dart';
@@ -117,6 +119,16 @@ class ProfileData extends StatelessWidget {
             icon: Icons.bookmark,
             onPress: openBookmarkDialog,
           ),
+          if (OfflineDownloads.available)
+            ProfileMenuWidget(
+              title: 'Offline downloads',
+              icon: Icons.download_for_offline,
+              onPress: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const OfflineDownloadsPage(),
+                ),
+              ),
+            ),
           ProfileMenuWidget(
             title: AppLocalizations.of(context)!.profileData_flashcardSettings,
             icon: Icons.settings,

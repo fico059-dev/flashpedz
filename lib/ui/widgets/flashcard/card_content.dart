@@ -1,3 +1,4 @@
+import 'package:flashcards/data/services/offline/offline_pictures.dart';
 import 'package:flashcards/domain/models/flashcards/card_markup/card_markup.dart';
 import 'package:flashcards/ui/widgets/notebook/highlightable_text.dart';
 import 'package:flutter/material.dart';
@@ -99,7 +100,7 @@ class _CardImage extends StatelessWidget {
               children: [
                 InteractiveViewer(
                   maxScale: 5,
-                  child: Image.network(url, fit: BoxFit.contain),
+                  child: Image(image: cardPicture(url), fit: BoxFit.contain),
                 ),
                 Positioned(
                   top: 4,
@@ -117,8 +118,8 @@ class _CardImage extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 260),
-            child: Image.network(
-              url,
+            child: Image(
+              image: cardPicture(url),
               fit: BoxFit.contain,
               loadingBuilder: (context, child, progress) => progress == null
                   ? child
@@ -222,8 +223,8 @@ class OcclusionImage extends StatelessWidget {
 
   Widget _picture({double? width}) => Stack(
     children: [
-      Image.network(
-        block.url,
+      Image(
+        image: cardPicture(block.url),
         width: width,
         fit: BoxFit.fitWidth,
         loadingBuilder: (context, child, progress) => progress == null

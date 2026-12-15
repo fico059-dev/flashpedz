@@ -1,3 +1,4 @@
+import 'package:flashcards/data/services/offline/offline_pictures.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -39,8 +40,8 @@ class ImagePreview extends StatelessWidget {
     } else if (imageBytes != null) {
       imageWidget = Image.memory(imageBytes!, height: height);
     } else if (downloadUrl != null) {
-      imageWidget = Image.network(
-        downloadUrl!,
+      imageWidget = Image(
+        image: cardPicture(downloadUrl!),
         height: height,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
@@ -71,8 +72,8 @@ class ImagePreview extends StatelessWidget {
       } else if (imageBytes != null) {
         imageWidget = Image.memory(imageBytes!);
       } else if (downloadUrl != null) {
-        imageWidget = Image.network(
-          downloadUrl!,
+        imageWidget = Image(
+          image: cardPicture(downloadUrl!),
           errorBuilder: (context, error, stackTrace) {
             return const Icon(Icons.error, color: Colors.red);
           },
@@ -103,8 +104,8 @@ void onFileTap(BuildContext context, File file) {
 void onBytesTap(BuildContext context, Uint8List bytes) {
   showDialog(
     context: context,
-    builder:
-        (_) => Dialog(child: InteractiveViewer(child: Image.memory(bytes))),
+    builder: (_) =>
+        Dialog(child: InteractiveViewer(child: Image.memory(bytes))),
   );
 }
 
@@ -113,7 +114,7 @@ void onUrlTap(BuildContext context, String downloadUrl) {
     context: context,
     builder: (context) {
       return Dialog(
-        child: InteractiveViewer(child: Image.network(downloadUrl)),
+        child: InteractiveViewer(child: Image(image: cardPicture(downloadUrl))),
       );
     },
   );

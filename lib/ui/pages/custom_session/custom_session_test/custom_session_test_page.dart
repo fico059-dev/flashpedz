@@ -1,3 +1,4 @@
+import 'package:flashcards/data/services/offline/offline_pictures.dart';
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
@@ -101,7 +102,7 @@ class _ViewState extends State<_View> {
         // Load the pictures of the next cards while this one is studied.
         bloc.upcomingImages.listen((url) {
           if (!mounted) return;
-          precacheImage(NetworkImage(url), context, onError: (_, _) {});
+          precacheImage(cardPicture(url), context, onError: (_, _) {});
         }),
       );
     _onStart();

@@ -225,15 +225,16 @@ class FcpService {
         query = query.where('isPaid', isEqualTo: false);
       }
 
-      final snapshot = await query.count().get();
-      if (snapshot.count == null) {
-        return Result.error(
-          Exception("Count is null inside countDocumentsForProfileAndPack"),
-        );
+      try {
+        final snapshot = await query.count().get();
+        if (snapshot.count != null) return Result.ok(snapshot.count!);
+      } on Exception {
+        // Offline: counting needs the server.
       }
-      return Result.ok(snapshot.count!);
+      // Counted from the device's copy (works offline).
+      final cached = await query.get(const GetOptions(source: Source.cache));
+      return Result.ok(cached.size);
     } on Exception catch (error) {
-      rethrow;
       return Result.error(error);
     }
   }
