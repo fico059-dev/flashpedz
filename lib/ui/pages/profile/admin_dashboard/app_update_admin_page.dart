@@ -1,4 +1,5 @@
 import 'package:flashcards/data/services/app_update/app_update_service.dart';
+import 'package:flashcards/ui/widgets/app_update/app_update_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,6 +21,8 @@ class _AppUpdateAdminPageState extends State<AppUpdateAdminPage> {
   final _message = TextEditingController();
   final _iosUrl = TextEditingController();
   final _androidUrl = TextEditingController();
+  final _linkIos = TextEditingController();
+  final _linkApk = TextEditingController();
   var _required = false;
   InstalledVersion? _installed;
   UpdateNotice? _current;
@@ -35,7 +38,15 @@ class _AppUpdateAdminPageState extends State<AppUpdateAdminPage> {
 
   @override
   void dispose() {
-    for (final c in [_version, _build, _message, _iosUrl, _androidUrl]) {
+    for (final c in [
+      _version,
+      _build,
+      _message,
+      _iosUrl,
+      _androidUrl,
+      _linkIos,
+      _linkApk,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -48,10 +59,14 @@ class _AppUpdateAdminPageState extends State<AppUpdateAdminPage> {
     try {
       installed = await _service.installed();
     } catch (_) {}
+    AppLinks? links;
     try {
       current = await _service.current();
+      links = await _service.links();
     } catch (e) {
-      error = "Couldn't read the current notice. Check your connection.";
+      error =
+          "Couldn't read the current notice. Check your connection, and "
+          "that the server functions are deployed.";
     }
     if (!mounted) return;
     setState(() {
@@ -66,8 +81,66 @@ class _AppUpdateAdminPageState extends State<AppUpdateAdminPage> {
       _message.text = current?.message ?? '';
       _iosUrl.text = current?.iosUrl ?? '';
       _androidUrl.text = current?.androidUrl ?? '';
+      _linkIos.text = links?.iosUrl ?? current?.iosUrl ?? '';
+      _linkApk.text = links?.androidApkUrl ?? '';
       _required = false;
     });
+  }
+
+  /// The notice as filled in, or null (with the error shown).
+  UpdateNotice? _formNotice() {
+    final build = int.tryParse(_build.text.trim()) ?? 0;
+    if (build <= 0) {
+      setState(() => _error = 'Enter the build number, e.g. 158.');
+      return null;
+    }
+    final android = _androidUrl.text.trim();
+    final ios = _iosUrl.text.trim();
+    return UpdateNotice(
+      version: _version.text.trim(),
+      build: build,
+      message: _message.text.trim(),
+      required: _required,
+      iosUrl: ios.isEmpty ? null : ios,
+      androidUrl: android.isEmpty ? null : android,
+    );
+  }
+
+  /// Shows the notice as users will see it (nothing is saved).
+  Future<void> _preview() async {
+    final notice = _formNotice();
+    if (notice == null) return;
+    setState(() => _error = null);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AppUpdateDialog(
+        notice: notice.withAndroidFallback(
+          AppLinks(
+            androidApkUrl: _linkApk.text.trim().isEmpty
+                ? null
+                : _linkApk.text.trim(),
+          ).apkUrl,
+        ),
+        // A preview: the buttons only close it.
+        onUpdate: (_) async => Navigator.of(context).pop(),
+      ),
+    );
+  }
+
+  Future<void> _saveLinks() async {
+    String? clean(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+    final links = AppLinks(
+      iosUrl: clean(_linkIos),
+      androidApkUrl: clean(_linkApk),
+    );
+    for (final url in [links.iosUrl, links.androidApkUrl].nonNulls) {
+      if (!url.startsWith('https://')) {
+        setState(() => _error = 'Links should start with https://');
+        return;
+      }
+    }
+    await _save(() => _service.saveLinks(links), 'Download links saved.');
   }
 
   Future<void> _publish() async {
@@ -279,9 +352,48 @@ class _AppUpdateAdminPageState extends State<AppUpdateAdminPage> {
                         icon: const Icon(Icons.campaign_outlined),
                         label: const Text('Publish update notice'),
                       ),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _preview,
+                        icon: const Icon(Icons.visibility_outlined),
+                        label: const Text('Preview on this device'),
+                      ),
                       OutlinedButton(
                         onPressed: _saving || current == null ? null : _turnOff,
                         child: const Text('Turn off notice'),
+                      ),
+                      const Divider(height: 32),
+                      Text(
+                        'Get the app (shown on the website)',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Text(
+                        'Website visitors see buttons to get FlashPedz on '
+                        'their phone or tablet. Empty App Store link: no '
+                        'iPhone button. Empty APK link: the latest APK.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      TextField(
+                        controller: _linkIos,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'App Store link',
+                          hintText: 'https://apps.apple.com/app/id…',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      TextField(
+                        controller: _linkApk,
+                        keyboardType: TextInputType.url,
+                        decoration: const InputDecoration(
+                          labelText: 'Android APK link',
+                          hintText: defaultAndroidApkUrl,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: _saving ? null : _saveLinks,
+                        icon: const Icon(Icons.link),
+                        label: const Text('Save download links'),
                       ),
                     ],
                   ),

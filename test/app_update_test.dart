@@ -2,6 +2,7 @@ import 'package:flashcards/data/services/app_update/app_update_service.dart';
 import 'package:flashcards/ui/pages/profile/admin_dashboard/app_update_admin_page.dart';
 import 'package:flashcards/ui/theme/themes.dart';
 import 'package:flashcards/ui/widgets/app_update/app_update_checker.dart';
+import 'package:flashcards/ui/widgets/app_update/get_the_app_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,11 +31,19 @@ class _Backend {
 
   _Backend({this.doc, this.installedBuild = 157});
 
+  Map<String, dynamic>? links;
+  final linkWrites = <Map<String, dynamic>>[];
+
   AppUpdateService service() => AppUpdateService(
     read: () async => doc,
     write: (data) async {
       writes.add(data);
       doc = data;
+    },
+    readLinks: () async => links,
+    writeLinks: (data) async {
+      linkWrites.add(data);
+      links = data;
     },
     installed: () async => (version: '1.1.2', build: installedBuild),
   );
@@ -162,7 +171,7 @@ void main() {
       'Live score while studying.',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'App Store link'),
+      find.widgetWithText(TextField, 'App Store link').first,
       'https://apps.apple.com/app/id123',
     );
     await tester.tap(find.text('Publish update notice'));
@@ -196,12 +205,85 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextField, 'App Store link'),
+      find.widgetWithText(TextField, 'App Store link').first,
       'flashpedz app',
     );
     await tester.tap(find.text('Publish update notice'));
     await tester.pumpAndSettle();
     expect(find.textContaining('should start with'), findsOneWidget);
     expect(backend.writes, isEmpty);
+  });
+
+  testWidgets('Android users without a store link get the APK', (tester) async {
+    final backend = _Backend(doc: Map.of(_notice))
+      ..links = {'androidApkUrl': 'https://example.com/FlashPedz.apk'};
+    final opened = await open(tester, backend, _MemoryPrefs());
+    await tester.tap(find.text('Update'));
+    await tester.pumpAndSettle();
+    expect(opened.single.androidUrl, 'https://example.com/FlashPedz.apk');
+  });
+
+  testWidgets('the website shows the links to get the app', (tester) async {
+    final backend = _Backend()
+      ..links = {'iosUrl': 'https://apps.apple.com/app/id9'};
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: GetTheAppCard(
+            service: backend.service(),
+            onOpen: (url) async => opened.add(url),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('iPhone & iPad (App Store)'));
+    await tester.tap(find.text('Android (APK)'));
+    expect(opened, ['https://apps.apple.com/app/id9', defaultAndroidApkUrl]);
+
+    // No App Store link: only the APK.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: GetTheAppCard(service: _Backend().service())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('iPhone & iPad (App Store)'), findsNothing);
+    expect(find.text('Android (APK)'), findsOneWidget);
+  });
+
+  testWidgets('admin: preview the notice and save the download links', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final backend = _Backend(installedBuild: 160);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: lightThemeData,
+        home: AppUpdateAdminPage(service: backend.service()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Preview on this device'));
+    await tester.pumpAndSettle();
+    expect(find.text('Update available'), findsOneWidget);
+    expect(find.text('FlashPedz 1.1.2 is out.'), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    // Nothing was published.
+    expect(backend.writes, isEmpty);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Android APK link'),
+      'https://example.com/new.apk',
+    );
+    await tester.tap(find.text('Save download links'));
+    await tester.pumpAndSettle();
+    expect(backend.linkWrites.single, {
+      'androidApkUrl': 'https://example.com/new.apk',
+    });
   });
 }

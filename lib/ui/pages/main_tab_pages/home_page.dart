@@ -11,6 +11,8 @@ import 'package:flashcards/ui/theme/theme_extensions.dart';
 import 'package:flashcards/ui/widgets/home/card_garden.dart';
 import 'package:flashcards/utils/result.dart';
 import 'package:flashcards/ui/dialogs/flashcard/daily_limits_dialog.dart';
+import 'package:flashcards/ui/widgets/app_update/get_the_app_card.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -217,6 +219,11 @@ class _HomePageState extends State<HomePage> {
                     onProgress: () => _goToTab(MainTab.learningProgress),
                     onDailyPlan: _editPlan,
                   ),
+                  // Website visitors can get the app.
+                  if (kIsWeb) ...[
+                    const SizedBox(height: 16),
+                    const GetTheAppCard(),
+                  ],
                 ],
               ),
             ),

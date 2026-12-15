@@ -71,13 +71,21 @@ class _AppUpdateCheckerState extends State<AppUpdateChecker>
   Future<void> _check() async {
     if (_showing) return;
     _checkedAt = DateTime.now();
-    UpdateNotice? notice;
+    UpdateNotice? found;
     try {
-      notice = await _service.check();
+      found = await _service.check();
     } catch (_) {
       return; // Offline: next time.
     }
-    if (notice == null || !mounted) return;
+    if (found == null || !mounted) return;
+    // Android users without Google Play get the APK.
+    UpdateNotice notice;
+    try {
+      notice = found.withAndroidFallback((await _service.links()).apkUrl);
+    } catch (_) {
+      notice = found.withAndroidFallback(defaultAndroidApkUrl);
+    }
+    if (!mounted) return;
     try {
       // The website already reloaded for this version (it isn't deployed
       // yet): don't ask again.
