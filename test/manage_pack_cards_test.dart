@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flashcards/data/repositories/algolia_search/flashcards_searcher_repository.dart';
 import 'package:flashcards/data/repositories/flashcards/flashcard_repository.dart';
 import 'package:flashcards/data/repositories/flashcards/tag_repository.dart';
 import 'package:flashcards/domain/models/flashcards/admin_pack/admin_pack.dart';
@@ -12,6 +15,16 @@ import 'package:provider/provider.dart';
 
 import 'pack_card_filter_test.dart' show card;
 
+class _Search implements FlashcardsSearcherRepository {
+  @override
+  List<Flashcard>? cardsInPackNow(String packId) => [
+    card('s1', 'From the search list'),
+  ];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _FakeCards implements FlashcardRepository {
   List<Flashcard> cards;
   final updates = <String, List<String>>{};
@@ -22,12 +35,16 @@ class _FakeCards implements FlashcardRepository {
   int packReads = 0;
   List<Flashcard>? remembered;
 
+  /// When set, reading the pack waits for it (a slow connection).
+  Completer<void>? slowRead;
+
   @override
   Future<Result<List<Flashcard>>> getAllFlashcardsInPack(
     String packId, {
     void Function(List<Flashcard> soFar)? onPage,
   }) async {
     packReads++;
+    await slowRead?.future;
     return Result.ok(List.of(cards));
   }
 
@@ -305,5 +322,41 @@ void main() {
       repo.updates['2'],
       containsAll(['topic--cardiology', 'ref--Nelson__22e']),
     );
+  });
+
+  testWidgets('a slow pack shows the search list copy at once', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    repo = _FakeCards([card('1', 'Fresh from the server')])
+      ..slowRead = Completer<void>();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<FlashcardRepository>.value(value: repo),
+          Provider<TagRepository>.value(value: _FakeTags()),
+          Provider<FlashcardsSearcherRepository?>.value(value: _Search()),
+        ],
+        child: MaterialApp(
+          theme: lightThemeData,
+          home: const ManagePackFlashcardsPage(
+            pack: AdminPack(
+              packId: 'p',
+              packName: 'Pediatrics',
+              flashcardsCount: 1,
+              isPaid: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('From the search list'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    repo.slowRead!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh from the server'), findsOneWidget);
+    expect(find.text('From the search list'), findsNothing);
   });
 }

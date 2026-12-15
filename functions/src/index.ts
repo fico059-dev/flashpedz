@@ -18,6 +18,7 @@ import {deleteFlashcardEverywhereHandler} from "./handlers/deleteFlashcardEveryw
 import {updateFlashcardEverywhereHandler} from "./handlers/updateFlashcardEverywhere";
 import {bulkUpdateCardTagsHandler} from "./handlers/bulkUpdateCardTags";
 import {getAppConfigHandler, setAppConfigHandler} from "./handlers/appConfig";
+import {listPackCardsHandler} from "./handlers/packCards";
 import {
   bulkDeleteCardsHandler,
   lastImportedCardsHandler,
@@ -90,6 +91,10 @@ export const deleteFlashcardEverywhere = onCall(
 export const updateFlashcardEverywhere = onCall(
   {memory: "512MiB"},
   updateFlashcardEverywhereHandler,
+);
+export const listPackCards = onCall(
+  {memory: "1GiB", timeoutSeconds: 120},
+  listPackCardsHandler,
 );
 export const getAppConfig = onCall(getAppConfigHandler);
 export const setAppConfig = onCall(setAppConfigHandler);

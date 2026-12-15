@@ -109,6 +109,30 @@ class FlashcardsSearcherRepository {
     ];
   }
 
+  /// The cards of a pack from the search list (already on the device), to
+  /// show at once while the pack is read; null if the list isn't ready.
+  List<Flashcard>? cardsInPackNow(String packId) {
+    if (_items == null || !(_version ?? '').startsWith('img-')) return null;
+    final ids = [
+      for (final card in _byId.values)
+        if (card.packId == packId) card.objectID,
+    ];
+    final cards = <Flashcard>[
+      for (final id in ids)
+        Flashcard(
+          id: id,
+          packId: packId,
+          question: _byId[id]!.question,
+          answer: _byId[id]!.answer,
+          isPaid: _byId[id]!.isPaid,
+          tags: _byId[id]!.tags.map(Tag.fromId).toList(),
+          questionImageUrl: _images[id]?.question,
+          answerImageUrl: _images[id]?.answer,
+        ),
+    ]..sort((a, b) => a.question.compareTo(b.question));
+    return cards;
+  }
+
   /// Searches flashcards by question, answer and tags.
   Future<Result<SearchResultWithTags<AlgoliaFlashcard>>> searchFlashcards({
     required String query,

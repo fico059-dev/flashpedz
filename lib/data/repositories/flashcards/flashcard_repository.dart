@@ -531,6 +531,18 @@ class FlashcardRepository {
     String packId, {
     void Function(List<Flashcard> soFar)? onPage,
   }) async {
+    // The server reads the pack and sends it in one compressed package.
+    try {
+      final dtos = await _flashcardService
+          .listPackCards(packId)
+          .timeout(const Duration(seconds: 90));
+      final cards = dtos.map((dto) => dto.toDomain()).toList();
+      _packCards[packId] = List.of(cards);
+      return Result.ok(cards);
+    } catch (_) {
+      // Server not updated, or it failed: read the pack page by page.
+    }
+
     // A small first page shows quickly; then bigger ones.
     const firstPage = 300;
     const pageSize = 1000;

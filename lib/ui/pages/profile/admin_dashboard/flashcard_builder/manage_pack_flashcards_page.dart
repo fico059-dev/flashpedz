@@ -1,6 +1,7 @@
 import 'package:flashcards/domain/models/flashcards/card_markup/card_markup.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flashcards/config/router/router.dart';
+import 'package:flashcards/data/repositories/algolia_search/flashcards_searcher_repository.dart';
 import 'package:flashcards/data/repositories/flashcards/flashcard_repository.dart';
 import 'package:flashcards/data/repositories/flashcards/pack_card_bulk_actions.dart';
 import 'package:flashcards/data/repositories/flashcards/tag_repository.dart';
@@ -53,9 +54,23 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
   @override
   void initState() {
     super.initState();
-    // Shown at once from last time; refreshed in the background.
-    _cards = context.read<FlashcardRepository>().cachedPackCards(_pack.packId);
+    // Shown at once from last time, or from the search list on the
+    // device; refreshed in the background.
+    _cards =
+        context.read<FlashcardRepository>().cachedPackCards(_pack.packId) ??
+        _fromSearchList();
     _load();
+  }
+
+  List<Flashcard>? _fromSearchList() {
+    try {
+      final cards = context
+          .read<FlashcardsSearcherRepository?>()
+          ?.cardsInPackNow(_pack.packId);
+      return cards == null || cards.isEmpty ? null : cards;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Keeps the list (with the changes made here) for next time.

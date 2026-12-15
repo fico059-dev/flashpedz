@@ -219,4 +219,38 @@ void main() {
     }
     expect(await ids(typing, 'palivizumab dose'), ['2']);
   });
+
+  test('a pack\'s cards from the search list, by question', () async {
+    final repo = FlashcardsSearcherRepository(
+      flashcardsSearcherService: _Service(),
+    );
+    expect(repo.cardsInPackNow('neo'), isNull);
+    final json = jsonEncode([
+      {'id': 'b', 'question': 'Zinc', 'answer': 'A', 'packId': 'neo'},
+      {
+        'id': 'a',
+        'question': 'Apnea',
+        'answer': 'B',
+        'packId': 'neo',
+        'questionImageUrl': 'https://img/a.png',
+      },
+      {'id': 'c', 'question': 'Other', 'answer': 'C', 'packId': 'cardio'},
+    ]);
+    final gzip = base64Encode(GZipEncoder().encodeBytes(utf8.encode(json)));
+    final images = <String, CardImages>{};
+    final service = _Service()
+      ..saved = (
+        version: 'img-2',
+        cards: decodeSearchCards(gzip, images: images),
+        images: images,
+      )
+      ..offline = true;
+    final loaded = FlashcardsSearcherRepository(
+      flashcardsSearcherService: service,
+    );
+    await loaded.preload();
+    final cards = loaded.cardsInPackNow('neo')!;
+    expect(cards.map((c) => c.id), ['a', 'b']);
+    expect(cards.first.questionImageUrl, 'https://img/a.png');
+  });
 }

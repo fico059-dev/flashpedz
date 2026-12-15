@@ -1,3 +1,5 @@
+import 'package:archive/archive.dart';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -173,6 +175,12 @@ class FlashcardService {
 
   /// Adds and removes tags on many cards in one request (at most 400).
   /// Returns the ids of the cards that changed.
+  /// Every card of a pack, read by the server and sent in one compressed
+  /// package (much faster on the website than reading page by page).
+  Future<List<FlashcardDto>> listPackCards(String packId) async {
+    return decodePackCards(await _functions.listPackCards(packId));
+  }
+
   Future<Map<String, dynamic>> lastImportedCards(String packId) =>
       _functions.lastImportedCards(packId);
 
@@ -210,4 +218,16 @@ class FlashcardService {
   }) {
     transaction.set(documentReference, dto.toJson());
   }
+}
+
+/// The cards in the server's compressed package (gzipped JSON, base64).
+List<FlashcardDto> decodePackCards(String gzip) {
+  final json = utf8.decode(GZipDecoder().decodeBytes(base64Decode(gzip)));
+  return [
+    for (final item in jsonDecode(json) as List)
+      FlashcardDto.fromJsonWithId(
+        Map<String, dynamic>.from(item as Map),
+        item['id'] as String,
+      ),
+  ];
 }

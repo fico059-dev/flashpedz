@@ -310,6 +310,18 @@ class CloudFunctionService {
 
   /// Adds and removes tags on up to 400 cards in one request. Returns the
   /// ids of the cards that changed.
+  /// Every card of a pack for the pack editor, as one compressed package
+  /// (gzipped JSON, base64).
+  Future<String> listPackCards(String packId) async {
+    final result = await _functions
+        .httpsCallable(
+          'listPackCards',
+          options: HttpsCallableOptions(timeout: const Duration(minutes: 2)),
+        )
+        .call(<String, dynamic>{'packId': packId});
+    return (Map<String, dynamic>.from(result.data as Map))['gzip'] as String;
+  }
+
   /// The cards the last import added to a pack (to undo it).
   Future<Map<String, dynamic>> lastImportedCards(String packId) async {
     final result = await _functions.httpsCallable('lastImportedCards').call(
