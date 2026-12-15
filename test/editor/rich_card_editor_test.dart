@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flashcards/ui/theme/themes.dart';
 import 'package:flashcards/ui/widgets/editor/rich_card_editor.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -167,5 +168,59 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 260 * 2);
     await tester.pumpAndSettle();
     expect(area, findsNothing);
+  });
+
+  testWidgets('on a phone: the copy/paste menu and a Paste button', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.physicalSize = const Size(375 * 2, 667 * 2);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    AppFlowyClipboard.mockSetData(
+      const AppFlowyClipboardData(text: ' pasted', html: null),
+    );
+    addTearDown(() => AppFlowyClipboard.mockSetData(null));
+    final controller = TextEditingController(text: 'Hi');
+    final key = GlobalKey<RichCardEditorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RichCardEditor(key: key, controller: controller, label: 'Q'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Selecting text shows the phone's menu.
+    expect(find.byType(MobileFloatingToolbar), findsOneWidget);
+
+    // Paste at the cursor with the toolbar button.
+    final editor = key.currentState!.editorState;
+    editor.selection = Selection.collapsed(Position(path: [0], offset: 2));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Paste'));
+    await tester.pumpAndSettle();
+    expect(controller.text, 'Hi pasted');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('on a computer: no phone menu or Paste button', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RichCardEditor(
+            controller: TextEditingController(text: 'Hi'),
+            label: 'Q',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileFloatingToolbar), findsNothing);
+    expect(find.byTooltip('Paste'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
   });
 }

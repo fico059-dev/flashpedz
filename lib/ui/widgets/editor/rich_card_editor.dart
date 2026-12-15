@@ -62,7 +62,14 @@ class RichCardEditor extends StatefulWidget {
 class RichCardEditorState extends State<RichCardEditor>
     with WidgetsBindingObserver {
   late EditorState _editor;
+  late EditorScrollController _scroll;
   StreamSubscription<EditorTransactionValue>? _changes;
+
+  /// The card text is written once per frame, not after every change.
+  bool _syncScheduled = false;
+
+  /// The editing area's height last drawn, to rebuild only when it moves.
+  double? _drawnHeight;
   String _synced = '';
   bool _source = false;
   bool _uploading = false;
@@ -84,9 +91,19 @@ class RichCardEditorState extends State<RichCardEditor>
   }
 
   /// The keyboard opened or closed: the editing area's height changes.
+  /// (Rebuilt only when it changes by a visible step, not on every frame of
+  /// the keyboard's animation.)
   @override
   void didChangeMetrics() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final height = _editorHeight(context);
+    final drawn = _drawnHeight;
+    if (drawn == null ||
+        (height - drawn).abs() >= 24 ||
+        height == 280 ||
+        height == 560) {
+      if (height != drawn) setState(() {});
+    }
   }
 
   @override
@@ -104,22 +121,43 @@ class RichCardEditorState extends State<RichCardEditor>
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_onControllerChanged);
     _changes?.cancel();
+    try {
+      _sync();
+    } catch (_) {
+      // The form's text box is already gone.
+    }
+    _scroll.dispose();
     _editor.dispose();
     super.dispose();
   }
+
+  /// Writes the card text from the editor (if it changed).
+  void _sync() {
+    _syncScheduled = false;
+    final text = documentToMarkup(_editor.document);
+    if (text == _synced) return;
+    _synced = text;
+    widget.controller.text = text;
+  }
+
+  bool get _hasTable => _editor.document.root.children.any(
+    (node) => node.type == TableBlockKeys.type,
+  );
 
   void _load(String text) {
     _changes?.cancel();
     _synced = text;
     _editor = EditorState(document: markupToDocument(text));
+    _scroll = EditorScrollController(editorState: _editor);
     _changes = _editor.transactionStream.listen((_) {
+      if (_syncScheduled) return;
+      _syncScheduled = true;
+      // Once per frame, however many changes a keystroke makes.
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _keepTablesInOrder();
+        if (!mounted) return;
+        if (_hasTable) _keepTablesInOrder();
+        _sync();
       });
-      final text = documentToMarkup(_editor.document);
-      if (text == _synced) return;
-      _synced = text;
-      widget.controller.text = text;
     });
   }
 
@@ -128,8 +166,12 @@ class RichCardEditorState extends State<RichCardEditor>
   void _onControllerChanged() {
     if (_source || widget.controller.text == _synced) return;
     final old = _editor;
+    final oldScroll = _scroll;
     setState(() => _load(widget.controller.text));
-    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldScroll.dispose();
+      old.dispose();
+    });
   }
 
   Selection? get _selection => _editor.selection ?? _savedSelection;
@@ -523,6 +565,8 @@ class RichCardEditorState extends State<RichCardEditor>
         children: [
           _button(Icons.undo, 'Undo', () => _editor.undoManager.undo()),
           _button(Icons.redo, 'Redo', () => _editor.undoManager.redo()),
+          // Phones: paste without the long-press menu.
+          if (!_isDesktop) _button(Icons.content_paste, 'Paste', _paste),
           PopupMenuButton<String>(
             tooltip: 'Paragraph style',
             enabled: !_source,
@@ -736,12 +780,7 @@ class RichCardEditorState extends State<RichCardEditor>
     }
 
     final configuration = TextStyleConfiguration(text: text);
-    final isDesktop =
-        kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.macOS ||
-        defaultTargetPlatform == TargetPlatform.windows ||
-        defaultTargetPlatform == TargetPlatform.linux;
-    return isDesktop
+    return _isDesktop
         ? EditorStyle.desktop(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
             cursorColor: theme.colorScheme.primary,
@@ -799,6 +838,59 @@ class RichCardEditorState extends State<RichCardEditor>
     );
   }
 
+  bool get _isDesktop =>
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.macOS ||
+      defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux;
+
+  /// Pastes what was copied (also where nothing is selected).
+  void _paste() {
+    final selection = _selection;
+    if (selection == null) {
+      _focusEnd();
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => pasteCommand.execute(_editor),
+      );
+      return;
+    }
+    _editor.selection = selection;
+    pasteCommand.execute(_editor);
+  }
+
+  /// The phone's own Cut / Copy / Paste / Select all menu, shown over
+  /// selected text.
+  Widget _phoneMenu(BuildContext context, Offset anchor, VoidCallback close) {
+    void run(CommandShortcutEvent command) {
+      command.execute(_editor);
+      close();
+    }
+
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: TextSelectionToolbarAnchors(primaryAnchor: anchor),
+      buttonItems: [
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.cut,
+          onPressed: () => run(cutCommand),
+        ),
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.copy,
+          onPressed: () => run(copyCommand),
+        ),
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.paste,
+          onPressed: () => run(pasteCommand),
+        ),
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.selectAll,
+          onPressed: () {
+            selectAllCommand.execute(_editor);
+          },
+        ),
+      ],
+    );
+  }
+
   double _editorHeight(BuildContext context) {
     final height = _tall ? 560.0 : 280.0;
     // From the screen itself: a page's Scaffold hides the keyboard from the
@@ -808,6 +900,18 @@ class RichCardEditorState extends State<RichCardEditor>
     if (keyboard == 0) return height;
     final room = screen.size.height - keyboard - 180;
     return room.clamp(140.0, height);
+  }
+
+  /// On phones and tablets, selecting text shows the copy/paste menu.
+  Widget _withPhoneMenu(BuildContext context, Widget editor) {
+    if (_isDesktop) return editor;
+    return MobileFloatingToolbar(
+      editorState: _editor,
+      editorScrollController: _scroll,
+      floatingToolbarHeight: 44,
+      toolbarBuilder: _phoneMenu,
+      child: editor,
+    );
   }
 
   Widget _build(BuildContext context) {
@@ -845,7 +949,7 @@ class RichCardEditorState extends State<RichCardEditor>
                 // The editing area scrolls inside, like Anki's editor. With
                 // a phone's keyboard open it gets smaller, so the line being
                 // typed stays in view above the keyboard.
-                height: _editorHeight(context),
+                height: _drawnHeight = _editorHeight(context),
                 child: _source
                     ? Padding(
                         padding: const EdgeInsets.all(8),
@@ -878,16 +982,21 @@ class RichCardEditorState extends State<RichCardEditor>
                             }
                           },
                         ),
-                        child: AppFlowyEditor(
-                          key: ObjectKey(_editor),
-                          editorState: _editor,
-                          editorStyle: _style(context),
-                          blockComponentBuilders: _builders,
-                          // Typing "/" is just a slash here.
-                          characterShortcutEvents: [
-                            for (final event in standardCharacterShortcutEvents)
-                              if (event.character != '/') event,
-                          ],
+                        child: _withPhoneMenu(
+                          context,
+                          AppFlowyEditor(
+                            key: ObjectKey(_editor),
+                            editorState: _editor,
+                            editorScrollController: _scroll,
+                            editorStyle: _style(context),
+                            blockComponentBuilders: _builders,
+                            // Typing "/" is just a slash here.
+                            characterShortcutEvents: [
+                              for (final event
+                                  in standardCharacterShortcutEvents)
+                                if (event.character != '/') event,
+                            ],
+                          ),
                         ),
                       ),
               ),
