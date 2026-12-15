@@ -5,6 +5,15 @@ final _markupImage = RegExp(
   r'(?:!\[[^\]\n]*\]|\[occlusion\])\((https?://[^\s)]+)\)',
 );
 
+/// Every picture and figure of a card: its question and answer pictures,
+/// and those in its text (image-occlusion cards show their base picture).
+List<String> allCardPictureUrls(Flashcard card) => {
+  if (card.questionImageUrl case final url? when url.isNotEmpty) url,
+  for (final m in _markupImage.allMatches(card.question)) m.group(1)!,
+  if (card.answerImageUrl case final url? when url.isNotEmpty) url,
+  for (final m in _markupImage.allMatches(card.answer)) m.group(1)!,
+}.toList();
+
 /// The pictures a card shows below the top of the card: in the question's
 /// text, and on the answer side once [answerShown]. (The question's own
 /// picture is at the top, in view.)

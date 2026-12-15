@@ -11,6 +11,8 @@ import 'package:flashcards/ui/widgets/core/loading_overlay_listener.dart';
 import 'package:flashcards/utils/firebase_error_mapper.dart';
 import 'package:flashcards/domain/models/flashcards/flashcard_filter_counts/pack_filter_counts.dart';
 import 'package:flashcards/ui/widgets/core/desktop_layout.dart';
+import 'package:flashcards/data/repositories/flashcards/custom_session_repository.dart';
+import 'package:flashcards/utils/result.dart';
 import 'package:flutter/material.dart';
 import 'package:flashcards/bloc/custom_session/studied_filter.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -63,7 +65,10 @@ class _FlashcardsFilterPageState extends State<FlashcardsFilterPage> {
                           _loadCounts(widget.selectedPacks, widget.allCount),
                     );
                   case PackFilterLoaded():
-                    return _LoadedContent(state: state);
+                    return _LoadedContent(
+                      state: state,
+                      packIds: widget.selectedPacks,
+                    );
                   default:
                     return SizedBox.expand();
                 }
@@ -78,8 +83,9 @@ class _FlashcardsFilterPageState extends State<FlashcardsFilterPage> {
 
 class _LoadedContent extends StatelessWidget {
   final PackFilterLoaded state;
+  final List<String> packIds;
 
-  const _LoadedContent({super.key, required this.state});
+  const _LoadedContent({super.key, required this.state, required this.packIds});
 
   @override
   Widget build(BuildContext context) {
@@ -150,7 +156,8 @@ class _LoadedContent extends StatelessWidget {
             ],
           ),
 
-          if (selected == PackSelectedFilter.seen) const _StudiedChoice(),
+          if (selected == PackSelectedFilter.seen)
+            _StudiedChoice(packIds: packIds),
 
           SizedBox(height: 40),
 
@@ -207,12 +214,45 @@ class _LoadedContent extends StatelessWidget {
 }
 
 /// For seen cards: all of them, or only those to work on.
-class _StudiedChoice extends StatelessWidget {
-  const _StudiedChoice();
+class _StudiedChoice extends StatefulWidget {
+  final List<String> packIds;
+
+  const _StudiedChoice({required this.packIds});
+
+  @override
+  State<_StudiedChoice> createState() => _StudiedChoiceState();
+}
+
+class _StudiedChoiceState extends State<_StudiedChoice> {
+  /// How many cards each choice gives (null while counting, or if it
+  /// couldn't be counted).
+  Map<String, int>? _counts;
+  var _counting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _count();
+  }
+
+  Future<void> _count() async {
+    final repo = context.read<CustomSessionRepository?>();
+    if (repo == null) return;
+    setState(() => _counting = true);
+    final result = await repo.countStudiedChoices(widget.packIds);
+    if (!mounted) return;
+    setState(() {
+      _counting = false;
+      if (result case Ok<Map<String, int>>(:final value)) {
+        if (value.isNotEmpty) _counts = value;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final notifier = context.watch<StudiedFilterNotifier>();
+    final counts = _counts;
     final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 24),
@@ -227,7 +267,17 @@ class _StudiedChoice extends StatelessWidget {
             children: [
               for (final option in StudiedCardsFilter.values)
                 ChoiceChip(
-                  label: Text(option.label),
+                  label: Text(
+                    counts == null
+                        ? option.label
+                        : '${option.label} (${counts[option.requestValue ?? 'all'] ?? 0})',
+                  ),
+                  avatar: _counting && counts == null
+                      ? const SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
                   selected: notifier.value == option,
                   onSelected: (_) => notifier.value = option,
                 ),

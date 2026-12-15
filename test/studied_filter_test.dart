@@ -1,5 +1,6 @@
 import 'package:flashcards/bloc/custom_session/pack_filter/pack_filter_bloc.dart';
 import 'package:flashcards/bloc/custom_session/studied_filter.dart';
+import 'package:flashcards/data/repositories/flashcards/custom_session_repository.dart';
 import 'package:flashcards/data/repositories/flashcards/fcp_repository.dart';
 import 'package:flashcards/domain/models/flashcards/flashcard_filter_counts/pack_filter_counts.dart';
 import 'package:flashcards/ui/pages/custom_session/custom_session_maker/flashcards_filter_page.dart';
@@ -24,6 +25,16 @@ class _Fcp implements FcpRepository {
       ignoredCount: 0,
     ),
   );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Sessions implements CustomSessionRepository {
+  @override
+  Future<Result<Map<String, int>>> countStudiedChoices(
+    List<String> packIds,
+  ) async => Result.ok({'all': 40, 'forgotten': 9, 'hard': 12, 'due': 7});
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -65,5 +76,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(studied.value, StudiedCardsFilter.hard);
     expect(find.textContaining('difficult for you'), findsOneWidget);
+  });
+
+  testWidgets('each studied choice shows its true number', (tester) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          BlocProvider(create: (_) => PackFilterBloc(fcpRepo: _Fcp())),
+          ChangeNotifierProvider(create: (_) => StudiedFilterNotifier()),
+          Provider<CustomSessionRepository?>.value(value: _Sessions()),
+        ],
+        child: GlobalLoaderOverlay(
+          child: MaterialApp(
+            theme: lightThemeData,
+            home: const FlashcardsFilterPage(
+              selectedPacks: ['p'],
+              allCount: 100,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Seen cards 40'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hard for me (12)'), findsOneWidget);
+    expect(find.text('Due now (7)'), findsOneWidget);
+    expect(find.textContaining('(9)'), findsOneWidget);
+    expect(find.textContaining('(40)'), findsOneWidget);
   });
 }

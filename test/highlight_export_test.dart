@@ -11,6 +11,7 @@ import 'package:flashcards/domain/models/flashcards/admin_pack/admin_pack.dart';
 import 'package:flashcards/utils/result.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
@@ -184,5 +185,52 @@ void main() {
     );
     expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
     expect(String.fromCharCodes(bytes), contains('Roboto'));
+  });
+
+  test('pictures: the cards\' figures go under their highlights', () async {
+    final withImages = {
+      ...cards,
+      'c3': Flashcard(
+        id: 'c3',
+        packId: 'p2',
+        question: 'Look ![x-ray](https://img/cxr.png)',
+        answer: 'DKA',
+        answerImageUrl: 'https://img/answer.jpg',
+        tags: const [],
+      ),
+    };
+    final plain = highlightSectionsForExport(
+      highlights: highlights,
+      cards: withImages,
+      packNames: names,
+    );
+    expect(plain.first.cards.single.pictureUrls, isEmpty);
+    final sections = highlightSectionsForExport(
+      highlights: highlights,
+      cards: withImages,
+      packNames: names,
+      withPictures: true,
+    );
+    expect(sections.first.cards.single.pictureUrls, [
+      'https://img/cxr.png',
+      'https://img/answer.jpg',
+    ]);
+
+    final png = img.encodePng(img.Image(width: 40, height: 30));
+    final loaded = <String>[];
+    final service = PdfExportService(
+      theme: pw.ThemeData.base(),
+      loadImage: (url) async {
+        loaded.add(url);
+        // One picture can't be downloaded: it is left out.
+        return url.endsWith('.png') ? pw.MemoryImage(png) : null;
+      },
+    );
+    final bytes = await service.generateHighlightsPdf(
+      filterLabel: 'All highlights',
+      sections: sections,
+    );
+    expect(loaded.toSet(), {'https://img/cxr.png', 'https://img/answer.jpg'});
+    expect(String.fromCharCodes(bytes), contains('/Image'));
   });
 }

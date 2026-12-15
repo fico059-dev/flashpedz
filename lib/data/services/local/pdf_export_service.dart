@@ -313,6 +313,21 @@ class PdfExportService {
       0,
       (sum, s) => sum + s.cards.fold<int>(0, (n, c) => n + c.passages.length),
     );
+    // The pictures, a few at a time; any that can't be downloaded are left
+    // out.
+    final urls = {
+      for (final section in sections)
+        for (final card in section.cards) ...card.pictureUrls,
+    }.toList();
+    final images = <String, pw.ImageProvider>{};
+    for (var i = 0; i < urls.length; i += 6) {
+      await Future.wait(
+        urls.skip(i).take(6).map((url) async {
+          final image = await _loadImage(url);
+          if (image != null) images[url] = image;
+        }),
+      );
+    }
 
     pdf.addPage(
       pw.MultiPage(
@@ -380,6 +395,17 @@ class PdfExportService {
                           style: const pw.TextStyle(fontSize: 12),
                         ),
                       ),
+                    for (final url in card.pictureUrls)
+                      if (images[url] case final image?)
+                        pw.Container(
+                          margin: const pw.EdgeInsets.only(top: 4, bottom: 6),
+                          alignment: pw.Alignment.centerLeft,
+                          constraints: const pw.BoxConstraints(
+                            maxHeight: 240,
+                            maxWidth: 420,
+                          ),
+                          child: pw.Image(image, fit: pw.BoxFit.contain),
+                        ),
                   ],
                 ),
               ),
@@ -421,5 +447,13 @@ class HighlightPdfCard {
   final String question;
   final List<String> passages;
 
-  const HighlightPdfCard(this.question, this.passages);
+  /// The card's pictures and figures, shown under the passages when the
+  /// student asked for them.
+  final List<String> pictureUrls;
+
+  const HighlightPdfCard(
+    this.question,
+    this.passages, {
+    this.pictureUrls = const [],
+  });
 }

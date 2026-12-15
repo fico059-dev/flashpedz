@@ -130,6 +130,16 @@ class CustomSessionService {
     }
   }
 
+  Future<Result<Map<String, int>>> countStudiedChoices(
+    CreateCustomSessionRequestDto request,
+  ) async {
+    try {
+      return Result.ok(await _functions.countStudiedChoices(request));
+    } on Exception catch (error) {
+      return Result.error(error);
+    }
+  }
+
   Future<Result<String>> renameCustomSession({
     required String sessionId,
     required String name,

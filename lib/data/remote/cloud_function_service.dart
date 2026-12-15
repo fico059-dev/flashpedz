@@ -31,6 +31,21 @@ class CloudFunctionService {
     });
   }
 
+  /// For studied cards of these packs: how many each choice gives (keys
+  /// "all", "forgotten", "hard", "due").
+  Future<Map<String, int>> countStudiedChoices(
+    CreateCustomSessionRequestDto request,
+  ) async {
+    final result = await _functions
+        .httpsCallable("countCustomSessionCards")
+        .call(request.toJson());
+    final data = Map<String, dynamic>.from(result.data as Map);
+    final studied = Map<String, dynamic>.from(
+      (data['studied'] as Map?) ?? const {},
+    );
+    return studied.map((key, value) => MapEntry(key, (value as num).toInt()));
+  }
+
   /// How many cards an exam with these choices would have: with every tag
   /// and with any of the tags.
   Future<({int allTags, int anyTag})> countCustomSessionCards(

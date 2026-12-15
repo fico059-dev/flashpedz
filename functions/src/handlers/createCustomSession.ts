@@ -42,19 +42,29 @@ type FsrsCardData = {
 /** FSRS difficulty (1 to 10) from which a card counts as hard for the student. */
 export const hardDifficulty = 7;
 
+/** The studied-card choices, counted for the exam maker. */
+export const studiedChoices = ["all", "forgotten", "hard", "due"] as const;
+
 /**
  * Whether a studied card is one the student asked to review: forgotten
- * (answered Again at least once), hard for them, or due now.
+ * (answered Again at least once), hard for them, or due now. Cards the
+ * student ignored are left out of those three, as in pack study.
  * @param {FsrsCardData | undefined} card The card's FSRS progress.
  * @param {string | undefined} studied The choice; anything else keeps all.
  * @param {Date} now The current time.
+ * @param {boolean} ignored Whether the student ignored the card.
  * @return {boolean} Whether to keep the card.
  */
 export function matchesStudied(
   card: FsrsCardData | undefined,
   studied: string | undefined,
   now: Date,
+  ignored = false,
 ): boolean {
+  if (ignored && (studied === "forgotten" || studied === "hard" ||
+      studied === "due")) {
+    return false;
+  }
   switch (studied) {
   case "forgotten":
     return (card?.lapses ?? 0) > 0 || card?.state === "relearning";
@@ -158,6 +168,8 @@ export function filterByAllTags<T extends {tags?: string[]}>(
 type FlashcardSnapshot = {
   id: string;
   tags: string[];
+  /** For studied cards: the student ignored it. */
+  ignored?: boolean;
   /** The student's progress, for cards they studied. */
   fsrs?: FsrsCardData;
 };
@@ -289,14 +301,18 @@ async function candidateCards(request: CallableRequest, needSize: boolean) {
   }
 
   const now = new Date();
-  const cards = filterByTopicsAndExclusions(
-    (await getFlashcardsByFilter(filter, packIds, profileId))
-      .filter((card) => !card.fsrs || matchesStudied(card.fsrs, studied, now)),
+  // Before the studied choice, so each choice can be counted.
+  const unfiltered = filterByTopicsAndExclusions(
+    await getFlashcardsByFilter(filter, packIds, profileId),
     topics,
     excludeTags,
   );
+  const cards = unfiltered.filter((card) =>
+    !card.fsrs || matchesStudied(card.fsrs, studied, now, card.ignored));
   return {
     cards,
+    unfiltered,
+    filter,
     tags,
     tagMatch,
     hasPaidPack,
@@ -316,10 +332,28 @@ export async function countCustomSessionCardsHandler(
   request: CallableRequest,
 ) {
   try {
-    const {cards, tags} = await candidateCards(request, false);
+    const {cards, unfiltered, filter, tags, tagMatch} =
+      await candidateCards(request, false);
+    // For studied cards: how many each choice (all, Answered Again, hard,
+    // due now) gives with these packs and tags.
+    let studied: Record<string, number> | undefined;
+    if (filter === PackSelectedFilter.seen) {
+      const now = new Date();
+      const withTags = filterByTags(
+        unfiltered,
+        tags,
+        tagMatch === "any" ? "any" : "all",
+      );
+      studied = Object.fromEntries(studiedChoices.map((choice) => [
+        choice,
+        withTags.filter((card) => !card.fsrs ||
+          matchesStudied(card.fsrs, choice, now, card.ignored)).length,
+      ]));
+    }
     return {
       allTags: filterByAllTags(cards, tags).length,
       anyTag: filterBySomeTag(cards, tags).length,
+      ...(studied ? {studied} : {}),
     };
   } catch (error: any) {
     if (error instanceof HttpsError) throw error;
@@ -461,7 +495,12 @@ async function getFlashcardsByFilter(
   // The cards' tags now (tags added after the card was studied count too),
   // read with the student's progress.
   const [snapshot, cards] = await Promise.all([
-    query.select("flashcardId", "fsrs_card", "flashcardSnapshot.tags").get(),
+    query.select(
+      "flashcardId",
+      "fsrs_card",
+      "flashcardSnapshot.tags",
+      "ignored",
+    ).get(),
     packCards(packIds),
   ]);
   const currentTags = new Map(cards.map((card) => [card.id, card.tags]));
@@ -472,6 +511,7 @@ async function getFlashcardsByFilter(
       id,
       tags: currentTags.get(id) ?? (Array.isArray(oldTags) ? oldTags : []),
       fsrs: doc.get("fsrs_card") ?? {},
+      ignored: doc.get("ignored") === true,
     };
   });
 

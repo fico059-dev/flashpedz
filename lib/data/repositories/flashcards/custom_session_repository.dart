@@ -97,6 +97,20 @@ class CustomSessionRepository {
     );
   }
 
+  /// How many studied cards of these packs each studied choice gives
+  /// (keys "all", "forgotten", "hard", "due").
+  Future<Result<Map<String, int>>> countStudiedChoices(List<String> packIds) {
+    return _customSessionService.countStudiedChoices(
+      CreateCustomSessionRequestDto(
+        profileId: _getUid(),
+        filter: PackSelectedFilter.seen,
+        tags: const [],
+        packIds: packIds,
+        sessionSize: 1,
+      ),
+    );
+  }
+
   /// The exact number of cards an exam with these choices would have, with
   /// every chosen tag and with any of them.
   Future<Result<({int allTags, int anyTag})>> countMatchingCards({

@@ -10,6 +10,7 @@ import 'package:flashcards/domain/models/flashcards/simple_pack/simple_pack.dart
 import 'package:flashcards/domain/models/flashcards/tag/tag.dart';
 import 'package:flashcards/ui/widgets/notebook/highlights_list.dart';
 import 'package:flashcards/utils/result.dart';
+import 'package:flashcards/ui/widgets/flashcard/picture_hint.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,6 +26,9 @@ List<HighlightPdfSection> highlightSectionsForExport({
   required Map<String, String> packNames,
   Set<String>? packIds,
   Set<String>? tagIds,
+
+  /// Adds each card's pictures and figures.
+  bool withPictures = false,
 }) {
   final byPack = <String, Map<String, List<Highlight>>>{};
   // Oldest first reads like the order they were studied.
@@ -51,6 +55,9 @@ List<HighlightPdfSection> highlightSectionsForExport({
               readableQuestion(cards[cardId]?.question ?? marks.first.question),
             ),
             [for (final mark in marks) mark.text],
+            pictureUrls: withPictures && cards[cardId] != null
+                ? allCardPictureUrls(cards[cardId]!)
+                : const [],
           ),
       ]),
   ]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
@@ -105,6 +112,7 @@ class _ExportHighlightsSheetState extends State<ExportHighlightsSheet> {
   final _packs = <String>{};
   final _tags = <String>{};
   var _busy = false;
+  var _withPictures = false;
   String? _error;
 
   List<Highlight> get _marks =>
@@ -160,6 +168,7 @@ class _ExportHighlightsSheetState extends State<ExportHighlightsSheet> {
       packNames: _packNames,
       packIds: _scope == HighlightExportScope.packs ? _packs : null,
       tagIds: _scope == HighlightExportScope.tags ? _tags : null,
+      withPictures: _withPictures,
     );
     final label = switch (_scope) {
       HighlightExportScope.all => 'All highlights',
@@ -323,7 +332,17 @@ class _ExportHighlightsSheetState extends State<ExportHighlightsSheet> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        const SizedBox(height: 12),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.image_outlined),
+          title: const Text('Include pictures'),
+          subtitle: const Text(
+            "Each card's pictures and figures, under its highlights.",
+          ),
+          value: _withPictures,
+          onChanged: _busy ? null : (on) => setState(() => _withPictures = on),
+        ),
+        const SizedBox(height: 4),
         FilledButton.icon(
           onPressed: ready && !_busy ? () => _export(cards) : null,
           icon: _busy
