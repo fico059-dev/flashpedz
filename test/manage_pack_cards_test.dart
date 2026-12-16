@@ -89,6 +89,7 @@ class _FakeCards implements FlashcardRepository {
     void Function(int finished, int total)? onProgress,
   }) async {
     bulkRequests++;
+    if (bulkFails) throw StateError('broken');
     final removeIds = remove.map((t) => t.id).toSet();
     for (final card in cards) {
       final tags = [
@@ -107,6 +108,7 @@ class _FakeCards implements FlashcardRepository {
   }
 
   int bulkRequests = 0;
+  bool bulkFails = false;
   int bulkDeletes = 0;
 
   /// What the server would say the last import added.
@@ -358,5 +360,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Fresh from the server'), findsOneWidget);
     expect(find.text('From the search list'), findsNothing);
+  });
+
+  testWidgets('an error never leaves the progress dialog stuck', (
+    tester,
+  ) async {
+    await pump(tester);
+    repo.bulkFails = true;
+    await tester.tap(find.text('Select all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add tag'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Topic'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Genetic/Metabolic');
+    await tester.tap(find.widgetWithText(FilledButton, 'Set topic'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Working on'), findsNothing);
+    expect(find.textContaining("Couldn't finish"), findsOneWidget);
   });
 }

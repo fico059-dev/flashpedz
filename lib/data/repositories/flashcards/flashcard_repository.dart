@@ -697,7 +697,7 @@ class FlashcardRepository {
       } on FirebaseFunctionsException catch (error) {
         if (error.code == 'not-found' && i == 0) return null;
         failed += chunk.length;
-      } on Exception {
+      } catch (_) {
         failed += chunk.length;
       }
       onProgress?.call(min(i + chunk.length, ids.length), ids.length);
@@ -771,7 +771,7 @@ class FlashcardRepository {
       } on FirebaseFunctionsException catch (error) {
         if (error.code == 'not-found' && i == 0) return null;
         failed += chunk.length;
-      } on Exception {
+      } catch (_) {
         failed += chunk.length;
       }
       finished += chunk.length;

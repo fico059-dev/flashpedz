@@ -210,10 +210,17 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: 12,
                 children: [
+                  // Moving while the server works on the first cards.
                   LinearProgressIndicator(
-                    value: total == 0 ? null : finished / total,
+                    value: total == 0 || finished == 0
+                        ? null
+                        : finished / total,
                   ),
-                  Text("$finished of $total cards"),
+                  Text(
+                    finished == 0
+                        ? "Working on $total cards…"
+                        : "$finished of $total cards",
+                  ),
                 ],
               );
             },
@@ -222,9 +229,24 @@ class _ManagePackFlashcardsPageState extends State<ManagePackFlashcardsPage> {
       ),
     );
 
-    final outcome = await action((finished, total) {
-      progress.value = (finished, total);
-    });
+    BulkOutcome outcome;
+    try {
+      outcome = await action((finished, total) {
+        progress.value = (finished, total);
+      });
+    } catch (error) {
+      // Never left stuck: the dialog closes and says what went wrong.
+      navigator.pop();
+      progress.dispose();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text("Couldn't finish: ${extractErrorMessage(error)}"),
+        ),
+      );
+      await _load();
+      return;
+    }
     navigator.pop();
     progress.dispose();
     if (!mounted) return;

@@ -1,1 +1,1 @@
-FlashPedz update: 15 Dec 2026 (4) - Pack editor loads the whole pack in one compressed request (listPackCards) and shows the search copy at once. Also phone editor copy/paste, topics and references.
+FlashPedz update: 16 Dec 2026 - Topics/tags/references with a "/" (e.g. Genetic/Metabolic) work; the bulk progress dialog never gets stuck.

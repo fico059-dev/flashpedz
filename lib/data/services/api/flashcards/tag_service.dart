@@ -19,10 +19,9 @@ class TagService {
   Future<Result<List<TagDto>>> getAll() async {
     try {
       final snapshot = await _tags.get();
-      final dtoList =
-          snapshot.docs
-              .map((doc) => TagDto.fromJsonWithId(doc.data(), doc.id))
-              .toList();
+      final dtoList = snapshot.docs
+          .map((doc) => TagDto.fromJsonWithId(doc.data(), doc.id))
+          .toList();
 
       return Result.ok(dtoList);
     } on Exception catch (error) {
@@ -40,6 +39,9 @@ class TagService {
       return Result.ok(null);
     } on Exception catch (error) {
       return Result.error(error);
+    } catch (error) {
+      // E.g. a name the database can't use as an id.
+      return Result.error(Exception("Couldn't save the tag: $error"));
     }
   }
 

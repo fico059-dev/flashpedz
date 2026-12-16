@@ -179,4 +179,19 @@ void main() {
     expect(Tag.topic('Renal').isReference, isFalse);
     expect(Tag.fromName('dara').isPlain, isTrue);
   });
+
+  test('a "/" in a name is kept as a look-alike the database accepts', () {
+    final topic = Tag.topic('Genetic/Metabolic');
+    expect(topic.id, 'topic--genetic\u2215metabolic');
+    expect(topic.id, isNot(contains('/')));
+    expect(topic.name, 'Topic: Genetic\u2215Metabolic');
+    expect(Tag.fromName('Cardio/Renal').id, 'cardio\u2215renal');
+    // Made from the name or read back by id: the same tag.
+    expect(Tag.fromName('Cardio/Renal'), Tag.fromId('cardio\u2215renal'));
+    expect(Tag.topic('Genetic/Metabolic'), Tag.fromId(topic.id));
+    expect(
+      Tag.reference('Nelson 22e/ch 45').id,
+      'ref--Nelson__22e\u2215ch__45',
+    );
+  });
 }

@@ -20,7 +20,7 @@ class Tag extends Equatable {
 
   /// Normalize a tag for internal ID: lowercased, spaces to '__', dashes preserved.
   static String _normalizeTag(String tag) {
-    return tag
+    return safeTagText(tag)
         .trim()
         .toLowerCase()
         .replaceAll(
@@ -41,9 +41,9 @@ class Tag extends Equatable {
     }
     if (tag.toLowerCase().startsWith(referenceTagPrefix)) {
       // Spelled as typed (AAP, NeoReviews).
-      return 'Ref: ${tag.substring(referenceTagPrefix.length).replaceAll('__', ' ')}';
+      return 'Ref: ${safeTagText(tag.substring(referenceTagPrefix.length)).replaceAll('__', ' ')}';
     }
-    return tag
+    return safeTagText(tag)
         .replaceAll('__', ' ') // Convert internal separator to space
         .split(' ')
         .map(
@@ -51,7 +51,12 @@ class Tag extends Equatable {
               ? ''
               : '${word[0].toUpperCase()}${word.substring(1)}',
         )
-        .join(' ');
+        .join(' ')
+        // "Genetic/Metabolic": each part capitalised.
+        .replaceAllMapped(
+          RegExp('\u2215(\\S)'),
+          (m) => '\u2215${m[1]!.toUpperCase()}',
+        );
   }
 
   /// The card's topic (e.g. Cardiology), kept as a tag with a prefix so
@@ -77,7 +82,7 @@ class Tag extends Equatable {
 
   /// The tag holding the reference [name], spelled as typed.
   factory Tag.reference(String name) {
-    final words = name.trim().split(RegExp(r'\s+')).join(' ');
+    final words = safeTagText(name.trim()).split(RegExp(r'\s+')).join(' ');
     return Tag(
       id: '$referenceTagPrefix${words.replaceAll(' ', '__')}',
       name: 'Ref: $words',
@@ -104,6 +109,11 @@ class Tag extends Equatable {
 }
 
 /// Tag ids starting with this are topics.
+/// A tag is saved under its id, and a "/" there would be read as a folder:
+/// it is kept as the look-alike "∕" (so "Genetic/Metabolic" reads the
+/// same).
+String safeTagText(String text) => text.replaceAll('/', '\u2215');
+
 const topicTagPrefix = 'topic--';
 const referenceTagPrefix = 'ref--';
 
