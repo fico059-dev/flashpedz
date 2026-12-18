@@ -1,5 +1,6 @@
 import 'package:flashcards/data/services/ai/study_assistant_api.dart';
 import 'package:flashcards/ui/pages/ai/study_assistant_page.dart';
+import 'package:flashcards/ui/pages/profile/admin_dashboard/assistant_admin_page.dart';
 import 'package:flashcards/ui/widgets/flashcard/flashcard_test/flashcard_top_row/widgets/popup_menu_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -162,5 +163,43 @@ void main() {
     await tester.tap(find.text('Explain with AI'));
     await tester.pumpAndSettle();
     expect(explained, isTrue);
+  });
+
+  testWidgets('admins open the assistant to everyone or close it', (
+    tester,
+  ) async {
+    var saved = <bool>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AssistantAdminPage(
+          read: () async => true,
+          save: (everyone) async => saved.add(everyone),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Every signed-in user can ask the AI.'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(saved, [false]);
+    expect(find.text('Only admins can ask the AI.'), findsOneWidget);
+    expect(StudyAssistantAccess.forEveryone.value, isFalse);
+
+    // Signed-in users see the assistant once it's open to everyone.
+    StudyAssistantAccess.forEveryone.value = true;
+    late bool allowed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            allowed = canUseStudyAssistant(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(allowed, isTrue);
+    StudyAssistantAccess.forEveryone.value = false;
   });
 }

@@ -5,6 +5,7 @@ import {CallableRequest, HttpsError} from "firebase-functions/v2/https";
 import {FieldValue, getFirestore} from "firebase-admin/firestore";
 import {checkAuthAndThrow} from "../utils/utils";
 import {SearchCard, searchData, visibleCards} from "./packAccess";
+import {assistantForEveryone} from "./appConfig";
 import {
   cleanSessionName,
   FsrsCardData,
@@ -400,18 +401,19 @@ export function cleanHistory(value: unknown): ChatMessage[] {
 }
 
 /**
- * Only admins may use the assistant while it is tested.
+ * Admins may always use the assistant; other signed-in users when an admin
+ * opened it to everyone (app_config/assistant).
  * @param {CallableRequest} request The request.
- * @return {object} The caller's id and token.
+ * @return {Promise<object>} The caller's id and token.
  */
-function checkAccess(request: CallableRequest) {
+async function checkAccess(request: CallableRequest) {
   checkAuthAndThrow(request.auth);
   const token = request.auth.token as {roles?: unknown; email?: string};
   const roles = Array.isArray(token.roles) ? token.roles : [];
-  if (!roles.includes("admin")) {
+  if (!roles.includes("admin") && !(await assistantForEveryone())) {
     throw new HttpsError(
       "permission-denied",
-      "The AI assistant isn't available yet.",
+      "The AI assistant is turned off for now.",
     );
   }
   return {uid: request.auth.uid, token};
@@ -747,7 +749,7 @@ async function converse(
  * @return {Promise<object>} The answer.
  */
 export async function askStudyAssistantHandler(request: CallableRequest) {
-  const {uid, token} = checkAccess(request);
+  const {uid, token} = await checkAccess(request);
   const history = cleanHistory(request.data?.messages);
   if (!history.length) {
     throw new HttpsError("invalid-argument", "Write a question first.");
@@ -835,7 +837,7 @@ export async function askStudyAssistantHandler(request: CallableRequest) {
  * @return {Promise<object>} {sessionId, cardCount, isPaid, name}.
  */
 export async function createAssistantExamHandler(request: CallableRequest) {
-  const {uid, token} = checkAccess(request);
+  const {uid, token} = await checkAccess(request);
   const name = cleanSessionName(request.data?.name) ?? "AI exam";
   const wanted = strings(request.data?.cardIds).slice(0, maxSessionSize);
   try {

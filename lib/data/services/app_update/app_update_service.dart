@@ -158,7 +158,11 @@ class AppUpdateService {
           .httpsCallable('getAppConfig')
           .call<Object?>();
       final data = _map(result.data) ?? const {};
-      return {'update': _map(data['update']), 'links': _map(data['links'])};
+      return {
+        'update': _map(data['update']),
+        'links': _map(data['links']),
+        'assistant': _map(data['assistant']),
+      };
     } on FirebaseFunctionsException catch (error) {
       if (error.code != 'not-found') rethrow;
       // Server not updated yet: straight from the database.
@@ -166,6 +170,7 @@ class AppUpdateService {
       final update = await docs.doc('update').get();
       final links = await docs.doc('links').get();
       return {'update': update.data(), 'links': links.data()};
+      // (No assistant setting: the assistant's server isn't there either.)
     }
   }
 
@@ -173,6 +178,16 @@ class AppUpdateService {
     await FirebaseFunctions.instance.httpsCallable('setAppConfig').call(data);
     _configRead = null;
   }
+
+  /// Whether every signed-in user may use the AI study assistant (else
+  /// only admins). False when the server doesn't say.
+  static Future<bool> assistantForEveryone() async =>
+      (await _config())['assistant']?['everyone'] == true;
+
+  /// Opens the AI study assistant to everyone, or limits it to admins.
+  static Future<void> setAssistantForEveryone(bool everyone) => _save({
+    'assistant': {'everyone': everyone},
+  });
 
   /// Where to get the app (App Store and Android APK).
   Future<AppLinks> links() async => AppLinks.fromMap(await _readLinks());

@@ -1,1 +1,1 @@
-FlashPedz update: 18 Dec 2026 - AI study assistant (admins only for now): build exams by asking, "Explain with AI" on cards, 20 questions a day.
+FlashPedz update: 18 Dec 2026 (2) - AI study assistant open to all signed-in users (20 questions a day), with an on/off switch in the admin dashboard.

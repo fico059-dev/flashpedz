@@ -1,6 +1,7 @@
 import 'package:flashcards/bloc/profile/profile_reader/profile_reader_cubit.dart';
 import 'package:flashcards/bloc/profile/profile_reader/profile_reader_state.dart';
 import 'package:flashcards/data/services/ai/study_assistant_api.dart';
+import 'package:flashcards/data/services/app_update/app_update_service.dart';
 import 'package:flashcards/domain/models/profile/profile.dart';
 import 'package:flashcards/ui/theme/theme_extensions.dart';
 import 'package:flashcards/utils/firebase_error_mapper.dart';
@@ -9,20 +10,50 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
-/// Whether this user may use the AI assistant (admins, while it's tested).
+/// Whether the AI assistant is open to every signed-in user, as the admins
+/// set it (admins may always use it). Read from the server now and then.
+class StudyAssistantAccess {
+  StudyAssistantAccess._();
+
+  static final forEveryone = ValueNotifier<bool>(false);
+  static DateTime? _readAt;
+
+  /// Reads the setting again when it is older than a few minutes.
+  static Future<void> refresh({bool force = false}) async {
+    final at = _readAt;
+    if (!force &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 5)) {
+      return;
+    }
+    _readAt = DateTime.now();
+    try {
+      forEveryone.value = await AppUpdateService.assistantForEveryone();
+    } catch (_) {
+      _readAt = null;
+    }
+  }
+}
+
+/// Whether this user may use the AI assistant: admins always, others when
+/// it is open to everyone ([StudyAssistantAccess]).
 bool canUseStudyAssistant(BuildContext context, {bool listen = true}) {
+  StudyAssistantAccess.refresh();
+  bool isAdmin;
   try {
     if (listen) {
-      return context.select<ProfileReaderCubit, bool>((cubit) {
+      isAdmin = context.select<ProfileReaderCubit, bool>((cubit) {
         final state = cubit.state;
         return state is ProfileReaderIsLoaded && state.profile.isAdmin;
       });
+    } else {
+      final state = context.read<ProfileReaderCubit>().state;
+      isAdmin = state is ProfileReaderIsLoaded && state.profile.isAdmin;
     }
-    final state = context.read<ProfileReaderCubit>().state;
-    return state is ProfileReaderIsLoaded && state.profile.isAdmin;
   } on ProviderNotFoundException {
-    return false;
+    isAdmin = false;
   }
+  return isAdmin || StudyAssistantAccess.forEveryone.value;
 }
 
 /// Opens the assistant. With [cardId] it explains that card, starting

@@ -217,8 +217,15 @@ class _ViewState extends State<_View> {
                       onRefresh: () => handleRefresh(context),
                       child: CustomScrollView(
                         slivers: [
-                          if (canUseStudyAssistant(context))
-                            const SliverToBoxAdapter(child: _AskAiCard()),
+                          SliverToBoxAdapter(
+                            child: ValueListenableBuilder(
+                              valueListenable: StudyAssistantAccess.forEveryone,
+                              builder: (context, _, _) =>
+                                  canUseStudyAssistant(context)
+                                  ? const _AskAiCard()
+                                  : const SizedBox.shrink(),
+                            ),
+                          ),
                           SliverToBoxAdapter(child: MySetsSection()),
 
                           PagedSliverList(

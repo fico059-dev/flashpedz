@@ -16,6 +16,7 @@ import 'package:flashcards/ui/widgets/search/core_widgets/filter_drawer.dart';
 import 'package:flashcards/ui/widgets/search/search_page/pack_search_page/pack_filter_options.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flashcards/ui/pages/profile/admin_dashboard/app_update_admin_page.dart';
+import 'package:flashcards/ui/pages/profile/admin_dashboard/assistant_admin_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flashcards/l10n/app_localizations.dart';
@@ -29,23 +30,19 @@ class AdminTabPage extends StatefulWidget implements AutoRouteWrapper {
     return MultiBlocProvider(
       providers: [
         BlocProvider(
-          create:
-              (context) => AdminPacksGetterBloc(
-                packRepo: context.read<PackRepository>(),
-              ),
+          create: (context) =>
+              AdminPacksGetterBloc(packRepo: context.read<PackRepository>()),
         ),
         BlocProvider(
-          create:
-              (context) =>
-                  AdminOsceGetterBloc(osceRepo: context.read<OsceRepository>()),
+          create: (context) =>
+              AdminOsceGetterBloc(osceRepo: context.read<OsceRepository>()),
         ),
 
         // Search blocs
         BlocProvider(
-          create:
-              (context) => PackSearcherBloc(
-                packSearcherRepo: context.read<PacksSearcherRepository>(),
-              ),
+          create: (context) => PackSearcherBloc(
+            packSearcherRepo: context.read<PacksSearcherRepository>(),
+          ),
         ),
       ],
       child: this,
@@ -64,8 +61,9 @@ class _AdminTabPageState extends State<AdminTabPage> with AutoRouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _observer =
-        RouterScope.of(context).firstObserverOfType<AutoRouteObserver>();
+    _observer = RouterScope.of(
+      context,
+    ).firstObserverOfType<AutoRouteObserver>();
     if (_observer != null) {
       _observer!.subscribe(this, context.routeData);
     }
@@ -151,7 +149,9 @@ class _AdminTabPageState extends State<AdminTabPage> with AutoRouteAware {
             child: Column(
               children: [
                 UserAccountsDrawerHeader(
-                  decoration: BoxDecoration(color: context.colors.primaryContainer),
+                  decoration: BoxDecoration(
+                    color: context.colors.primaryContainer,
+                  ),
                   currentAccountPicture: Icon(
                     CupertinoIcons.profile_circled,
                     color: context.colors.onPrimaryContainer,
@@ -227,6 +227,19 @@ class _AdminTabPageState extends State<AdminTabPage> with AutoRouteAware {
                       title: "App update notice",
                       icon: Icons.system_update_outlined,
                     ),
+                    _DrawerItem(
+                      index: -3,
+                      onTap: () {
+                        Navigator.of(drawerContext).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AssistantAdminPage(),
+                          ),
+                        );
+                      },
+                      title: "AI study assistant",
+                      icon: Icons.auto_awesome_outlined,
+                    ),
                     Divider(height: 5),
                     _DrawerItem(
                       index: -1,
@@ -273,11 +286,12 @@ class _DrawerItem extends StatelessWidget {
     final activeIndex = AutoTabsRouter.of(context).activeIndex;
     final isActive = activeIndex == index;
     return ListTile(
-      tileColor: isActive ? context.colors.secondaryContainer.withValues(alpha: 0.6) : null,
-      leading:
-          isActive && selectedIcon != null
-              ? Icon(selectedIcon, color: context.colors.primary)
-              : Icon(icon, color: context.colors.primaryContainer),
+      tileColor: isActive
+          ? context.colors.secondaryContainer.withValues(alpha: 0.6)
+          : null,
+      leading: isActive && selectedIcon != null
+          ? Icon(selectedIcon, color: context.colors.primary)
+          : Icon(icon, color: context.colors.primaryContainer),
       title: Text(title),
       onTap: onTap,
     );
