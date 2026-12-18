@@ -153,7 +153,7 @@ export async function getPackAccessHandler(request: CallableRequest) {
   }
 }
 
-type SearchCard = {
+export type SearchCard = {
   id: string;
   question: string;
   answer: string;
@@ -178,7 +178,7 @@ let searchCache: {
  * (and repeated searches) don't read all the cards each time.
  * @return {Promise<object>} Packs and cards.
  */
-async function searchData() {
+export async function searchData() {
   if (searchCache && Date.now() - searchCache.at < searchCacheMs) {
     return searchCache;
   }
@@ -219,6 +219,26 @@ async function searchData() {
 }
 
 /**
+ * The cards the caller may see: premium cards only with a subscription
+ * (or as an admin), limited packs only for their users.
+ * @param {Token} token The caller's auth token.
+ * @return {Promise<SearchCard[]>} The cards.
+ */
+export async function visibleCards(token: Token): Promise<SearchCard[]> {
+  const roles = Array.isArray(token.roles) ? token.roles : [];
+  const paidAllowed = roles.includes("admin") || hasCards(token as any);
+  const data = await searchData();
+  const hidden = new Set<string>();
+  for (const pack of data.packs) {
+    if (!(await canUsePack(pack.id, pack.data, token))) {
+      hidden.add(pack.id);
+    }
+  }
+  return data.cards.filter((card) =>
+    !hidden.has(card.packId) && (paidAllowed || !card.isPaid));
+}
+
+/**
  * The flashcards the caller may search: premium cards only with a
  * subscription, limited packs only for their users.
  *
@@ -234,19 +254,7 @@ export async function listSearchableFlashcardsHandler(
   try {
     checkAuthAndThrow(request.auth);
     const token = request.auth!.token as Token;
-    const roles = Array.isArray(token.roles) ? token.roles : [];
-    const isAdmin = roles.includes("admin");
-    const paidAllowed = isAdmin || hasCards(token as any);
-
-    const data = await searchData();
-    const hidden = new Set<string>();
-    for (const pack of data.packs) {
-      if (!(await canUsePack(pack.id, pack.data, token))) {
-        hidden.add(pack.id);
-      }
-    }
-    const result = data.cards.filter((card) =>
-      !hidden.has(card.packId) && (paidAllowed || !card.isPaid));
+    const result = await visibleCards(token);
 
     if (request.data?.compressed !== true) return {flashcards: result};
 

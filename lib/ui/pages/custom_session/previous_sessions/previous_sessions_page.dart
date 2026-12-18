@@ -21,6 +21,9 @@ import 'package:flashcards/utils/result.dart';
 import 'package:flashcards/utils/firebase_error_mapper.dart';
 import 'package:flashcards/utils/util_functions.dart';
 import 'package:flashcards/ui/dialogs/previous_session/rename_session_dialog.dart';
+import 'package:flashcards/ui/pages/ai/study_assistant_page.dart';
+import 'package:flashcards/data/services/ai/study_assistant_api.dart';
+import 'package:flashcards/ui/theme/theme_extensions.dart';
 import 'package:flashcards/data/services/offline/offline_downloads.dart';
 import 'package:flashcards/ui/dialogs/offline/download_for_offline.dart';
 import 'package:flutter/material.dart';
@@ -214,6 +217,8 @@ class _ViewState extends State<_View> {
                       onRefresh: () => handleRefresh(context),
                       child: CustomScrollView(
                         slivers: [
+                          if (canUseStudyAssistant(context))
+                            const SliverToBoxAdapter(child: _AskAiCard()),
                           SliverToBoxAdapter(child: MySetsSection()),
 
                           PagedSliverList(
@@ -302,6 +307,53 @@ class _EmptyListContainer extends StatelessWidget {
             child: Text("Create an exam"),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Opens the AI assistant to build an exam; a saved exam starts at once.
+class _AskAiCard extends StatelessWidget {
+  const _AskAiCard();
+
+  @override
+  Widget build(BuildContext context) {
+    void open() {
+      final router = context.router;
+      final sessions = context.read<CustomSessionGetterBloc>();
+      openStudyAssistant(
+        context,
+        onExamSaved: (SavedExam exam) {
+          sessions.add(CustomSessionGetterRefresh(completer: null));
+          router.push(
+            CustomSessionTestRoute(
+              sessionSummary: CustomSessionSummary(
+                id: exam.sessionId,
+                createdAt: DateTime.now(),
+                isPaid: exam.isPaid,
+                cardCount: exam.cardCount,
+                correctCount: 0,
+                currentIndex: 0,
+                name: exam.name,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 16),
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: context.colors.primaryContainer,
+          foregroundColor: context.colors.onPrimaryContainer,
+          child: const Icon(Icons.auto_awesome),
+        ),
+        title: const Text('Ask AI to build an exam'),
+        subtitle: const Text('e.g. "all my thyroid disorder cards"'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: open,
       ),
     );
   }

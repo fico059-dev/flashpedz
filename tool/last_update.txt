@@ -1,1 +1,1 @@
-FlashPedz update: 16 Dec 2026 - Topics/tags/references with a "/" (e.g. Genetic/Metabolic) work; the bulk progress dialog never gets stuck.
+FlashPedz update: 18 Dec 2026 - AI study assistant (admins only for now): build exams by asking, "Explain with AI" on cards, 20 questions a day.

@@ -7,6 +7,9 @@ class PopupMenuButtonTopRow extends StatelessWidget {
   final VoidCallback? onIgnore;
   final VoidCallback? onReport;
   final VoidCallback? onAddToSet;
+
+  /// Opens the AI assistant about the card (shown only when given).
+  final VoidCallback? onExplain;
   final bool enabled;
 
   const PopupMenuButtonTopRow({
@@ -15,6 +18,7 @@ class PopupMenuButtonTopRow extends StatelessWidget {
     required this.enabled,
     this.onIgnore,
     this.onAddToSet,
+    this.onExplain,
   });
 
   @override
@@ -23,6 +27,18 @@ class PopupMenuButtonTopRow extends StatelessWidget {
       enabled: enabled,
       icon: Icon(Icons.more_vert, color: context.colors.primaryContainer),
       itemBuilder: (context) => <PopupMenuEntry<Menu>>[
+        if (onExplain != null)
+          PopupMenuItem(
+            onTap: onExplain,
+            child: ListTile(
+              leading: Icon(Icons.auto_awesome, color: context.colors.primary),
+              title: Text("Explain with AI"),
+              titleTextStyle: TextStyle(
+                fontWeight: FontWeight.normal,
+                color: context.colors.primary,
+              ),
+            ),
+          ),
         if (onAddToSet != null)
           PopupMenuItem(
             onTap: onAddToSet,

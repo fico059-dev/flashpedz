@@ -29,6 +29,11 @@ import {
 } from "./handlers/createCustomSession";
 import {renameCustomSessionHandler} from "./handlers/renameCustomSession";
 import {
+  anthropicApiKey,
+  askStudyAssistantHandler,
+  createAssistantExamHandler,
+} from "./handlers/studyAssistant";
+import {
   deleteHighlightHandler,
   listHighlightsHandler,
   saveHighlightHandler,
@@ -109,6 +114,16 @@ export const bulkDeleteCards = onCall(
 export const bulkUpdateCardTags = onCall(
   {memory: "512MiB", timeoutSeconds: 300},
   bulkUpdateCardTagsHandler,
+);
+
+// AI study assistant (Claude). The key is a Firebase secret.
+export const askStudyAssistant = onCall(
+  {secrets: [anthropicApiKey], memory: "1GiB", timeoutSeconds: 540},
+  askStudyAssistantHandler,
+);
+export const createAssistantExam = onCall(
+  {memory: "1GiB", timeoutSeconds: 120},
+  createAssistantExamHandler,
 );
 
 // fcp_data operations

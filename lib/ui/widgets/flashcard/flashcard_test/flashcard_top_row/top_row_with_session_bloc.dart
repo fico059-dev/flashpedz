@@ -1,3 +1,4 @@
+import 'package:flashcards/ui/pages/ai/study_assistant_page.dart';
 import 'dart:math';
 
 import 'package:auto_route/auto_route.dart';
@@ -112,6 +113,14 @@ class TopRowWithSessionBloc extends StatelessWidget {
                     ),
 
                     PopupMenuButtonTopRow(
+                      onExplain:
+                          hasBookmark == null || !canUseStudyAssistant(context)
+                          ? null
+                          : () => openStudyAssistant(
+                              context,
+                              cardId: flashcard.id,
+                              question: 'Explain this card',
+                            ),
                       onAddToSet: hasBookmark != null
                           ? () => showAddToSetSheet(context, flashcard.id)
                           : null,

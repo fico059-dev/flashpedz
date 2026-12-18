@@ -1,3 +1,4 @@
+import 'package:flashcards/ui/pages/ai/study_assistant_page.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flashcards/bloc/flashcards/flashcard/flashcard_bloc.dart';
 import 'package:flashcards/bloc/flashcards/flashcard/flashcard_event.dart';
@@ -124,6 +125,15 @@ class TopRowWithFlashcardBloc extends StatelessWidget {
 
                     PopupMenuButtonTopRow(
                       onIgnore: onIgnore,
+                      onExplain:
+                          state.flashcard == null ||
+                              !canUseStudyAssistant(context)
+                          ? null
+                          : () => openStudyAssistant(
+                              context,
+                              cardId: state.flashcard!.id,
+                              question: 'Explain this card',
+                            ),
                       onAddToSet: state.flashcard == null
                           ? null
                           : () =>

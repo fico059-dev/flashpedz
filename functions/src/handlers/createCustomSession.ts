@@ -32,7 +32,7 @@ type RequstDataDto = {
   tagMatch?: string;
 };
 
-type FsrsCardData = {
+export type FsrsCardData = {
   lapses?: number;
   difficulty?: number;
   state?: string;
@@ -165,7 +165,7 @@ export function filterByAllTags<T extends {tags?: string[]}>(
   });
 }
 
-type FlashcardSnapshot = {
+export type FlashcardSnapshot = {
   id: string;
   tags: string[];
   /** For studied cards: the student ignored it. */
@@ -521,12 +521,20 @@ async function getFlashcardsByFilter(
   return flashcardSnapshots;
 }
 
-async function writeToCustomSession(
+/**
+ * Saves a custom session (exam) with these cards.
+ * @param {string} profileId The student.
+ * @param {FlashcardSnapshot[]} flashcards The cards, in order.
+ * @param {boolean} hasPaidPack Whether some card is premium.
+ * @param {string | null} name The exam's name.
+ * @return {Promise<string>} The new session's id.
+ */
+export async function writeToCustomSession(
   profileId: string,
   flashcards: FlashcardSnapshot[],
   hasPaidPack: boolean,
   name: string | null,
-) {
+): Promise<string> {
   const db = getFirestore();
   const batch = db.batch();
   const sessionRef = db.collection("custom_sessions").doc();
@@ -552,6 +560,7 @@ async function writeToCustomSession(
   logger.info(
     `Custom session created for profile ${profileId} with ${flashcards.length} flashcards`,
   );
+  return sessionRef.id;
 }
 
 /**
