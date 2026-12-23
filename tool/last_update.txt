@@ -1,1 +1,1 @@
-FlashPedz update: 18 Dec 2026 (2) - AI study assistant open to all signed-in users (20 questions a day), with an on/off switch in the admin dashboard.
+FlashPedz update: 23 Dec 2026 - Admin: "Tidy explanations (AI)" cleans up card explanations (removes repeats, clear layout, tables, equations) with preview, review, apply and undo.

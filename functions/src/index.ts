@@ -34,6 +34,16 @@ import {
   createAssistantExamHandler,
 } from "./handlers/studyAssistant";
 import {
+  applyTidyHandler,
+  checkTidyHandler,
+  listTidyHandler,
+  previewTidyHandler,
+  setTidyStateHandler,
+  startTidyHandler,
+  tidyOverviewHandler,
+  undoTidyHandler,
+} from "./handlers/tidyExplanations";
+import {
   deleteHighlightHandler,
   listHighlightsHandler,
   saveHighlightHandler,
@@ -124,6 +134,31 @@ export const askStudyAssistant = onCall(
 export const createAssistantExam = onCall(
   {memory: "1GiB", timeoutSeconds: 120},
   createAssistantExamHandler,
+);
+
+// Admin: tidy card explanations with Claude (preview, batch run, review,
+// apply, undo).
+const tidyOptions = {
+  secrets: [anthropicApiKey],
+  memory: "1GiB" as const,
+  timeoutSeconds: 540,
+};
+export const tidyOverview = onCall(
+  {memory: "1GiB", timeoutSeconds: 120},
+  tidyOverviewHandler,
+);
+export const previewTidy = onCall(tidyOptions, previewTidyHandler);
+export const startTidy = onCall(tidyOptions, startTidyHandler);
+export const checkTidy = onCall(tidyOptions, checkTidyHandler);
+export const listTidy = onCall(listTidyHandler);
+export const setTidyState = onCall(setTidyStateHandler);
+export const applyTidy = onCall(
+  {memory: "1GiB", timeoutSeconds: 540},
+  applyTidyHandler,
+);
+export const undoTidy = onCall(
+  {memory: "1GiB", timeoutSeconds: 540},
+  undoTidyHandler,
 );
 
 // fcp_data operations

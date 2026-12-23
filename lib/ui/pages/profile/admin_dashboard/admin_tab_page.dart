@@ -17,6 +17,7 @@ import 'package:flashcards/ui/widgets/search/search_page/pack_search_page/pack_f
 import 'package:flutter/cupertino.dart';
 import 'package:flashcards/ui/pages/profile/admin_dashboard/app_update_admin_page.dart';
 import 'package:flashcards/ui/pages/profile/admin_dashboard/assistant_admin_page.dart';
+import 'package:flashcards/ui/pages/profile/admin_dashboard/tidy_explanations_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flashcards/l10n/app_localizations.dart';
@@ -239,6 +240,19 @@ class _AdminTabPageState extends State<AdminTabPage> with AutoRouteAware {
                       },
                       title: "AI study assistant",
                       icon: Icons.auto_awesome_outlined,
+                    ),
+                    _DrawerItem(
+                      index: -4,
+                      onTap: () {
+                        Navigator.of(drawerContext).pop();
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const TidyExplanationsPage(),
+                          ),
+                        );
+                      },
+                      title: "Tidy explanations (AI)",
+                      icon: Icons.cleaning_services_outlined,
                     ),
                     Divider(height: 5),
                     _DrawerItem(
