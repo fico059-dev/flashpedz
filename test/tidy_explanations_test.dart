@@ -17,15 +17,17 @@ class _FakeApi extends TidyApi {
   int applySteps = 0;
   final skipped = <String>[];
 
-  TidyJob _job(String status, Map<String, int> counts) => TidyJob(
-    id: 'j1',
-    packName: 'NICU Bank',
-    status: status,
-    total: 3,
-    counts: counts,
-    estimateUsd: 0.05,
-    created: DateTime(2026, 12, 23),
-  );
+  TidyJob _job(String status, Map<String, int> counts, {String mode = 'ai'}) =>
+      TidyJob(
+        id: 'j1',
+        packName: 'NICU Bank',
+        status: status,
+        total: 3,
+        counts: counts,
+        estimateUsd: 0.05,
+        created: DateTime(2026, 12, 23),
+        mode: mode,
+      );
 
   @override
   Future<List<TidyPack>> packs() async => const [
@@ -34,12 +36,16 @@ class _FakeApi extends TidyApi {
   ];
 
   @override
-  Future<TidyOverview> overview(String packId, {bool all = false}) async {
-    calls.add('overview $packId all=$all');
+  Future<TidyOverview> overview(
+    String packId, {
+    bool all = false,
+    bool ai = false,
+  }) async {
+    calls.add('overview $packId all=$all ai=$ai');
     return TidyOverview(
       total: 4,
       toTidy: all ? 4 : 3,
-      estimateUsd: 0.05,
+      estimateUsd: ai ? 0.05 : 0,
       jobs: [?job],
     );
   }
@@ -48,9 +54,10 @@ class _FakeApi extends TidyApi {
   Future<List<TidyCard>> preview(
     String packId, {
     bool all = false,
+    bool ai = false,
     int count = 3,
   }) async {
-    calls.add('preview $packId');
+    calls.add('preview $packId ai=$ai');
     return const [
       TidyCard(
         id: 'c1',
@@ -63,9 +70,15 @@ class _FakeApi extends TidyApi {
   }
 
   @override
-  Future<TidyJob> start(String packId, {bool all = false}) async {
-    calls.add('start $packId');
-    job = _job('running', const {});
+  Future<TidyJob> start(
+    String packId, {
+    bool all = false,
+    bool ai = false,
+  }) async {
+    calls.add('start $packId ai=$ai');
+    job = ai
+        ? _job('running', const {})
+        : _job('ready', const {'ready': 2, 'flagged': 1}, mode: 'rules');
     return job!;
   }
 
@@ -146,13 +159,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = _FakeApi();
-    await tester.pumpWidget(
-      MaterialApp(home: TidyExplanationsPage(api: api)),
-    );
+    await tester.pumpWidget(MaterialApp(home: TidyExplanationsPage(api: api)));
     await tester.pumpAndSettle();
 
     await _pickPack(tester);
-    expect(api.calls, contains('overview p1 all=false'));
+    expect(api.calls, contains('overview p1 all=false ai=false'));
+    expect(find.text('Free (no AI).'), findsOneWidget);
+    // The "only cards that need it" switch is for the AI rewrite.
+    expect(find.text('Only cards that need it'), findsNothing);
+
+    await tester.tap(find.text('AI rewrite (paid)'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('overview p1 all=false ai=true'));
     expect(find.text('3 of 4 cards to tidy'), findsOneWidget);
 
     // Only messy cards → all cards.
@@ -179,7 +197,7 @@ void main() {
     expect(find.textContaining('Nothing changes on the cards'), findsOneWidget);
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
-    expect(api.calls, contains('start p1'));
+    expect(api.calls, contains('start p1 ai=true'));
     expect(find.textContaining('The AI is working'), findsOneWidget);
     // A running pack can't be started again.
     expect(
@@ -225,6 +243,32 @@ void main() {
     expect(find.textContaining('259 undone'), findsOneWidget);
   });
 
+  testWidgets('free cleanup is ready to review at once', (tester) async {
+    tester.view.physicalSize = const Size(1000, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FakeApi();
+    await tester.pumpWidget(MaterialApp(home: TidyExplanationsPage(api: api)));
+    await tester.pumpAndSettle();
+    await _pickPack(tester);
+
+    await tester.tap(find.byKey(const Key('tidyPreview')));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('preview p1 ai=false'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('tidyStart')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('free, no AI'), findsOneWidget);
+    await tester.tap(find.text('Start'));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('start p1 ai=false'));
+    expect(find.textContaining('Free cleanup ·'), findsOneWidget);
+    expect(find.textContaining('2 ready · 1 need a look'), findsOneWidget);
+    expect(find.byKey(const Key('tidyApply-j1')), findsOneWidget);
+  });
+
   test('a run reads the server answer', () {
     final job = TidyJob.fromJson({
       'jobId': 'j',
@@ -235,7 +279,9 @@ void main() {
       'estimateUsd': 1.5,
       'createdMs': 0,
       'progress': 4,
+      'mode': 'rules',
     });
+    expect(job.mode, 'rules');
     expect(job.isRunning, isTrue);
     expect(job.count('flagged'), 1);
     expect(job.count('applied'), 0);

@@ -1,1 +1,1 @@
-FlashPedz update: 23 Dec 2026 - Admin: "Tidy explanations (AI)" cleans up card explanations (removes repeats, clear layout, tables, equations) with preview, review, apply and undo.
+FlashPedz update: 23 Dec 2026 (2) - Admin "Tidy explanations": new FREE cleanup (no AI, instant) removes repeated text and filler and lays out every card the same way; AI rewrite stays optional.

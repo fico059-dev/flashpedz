@@ -9,6 +9,7 @@ import {
 } from "firebase-admin/firestore";
 import {checkIfAdminAndThrow} from "../utils/utils";
 import {anthropicApiKey} from "./studyAssistant";
+import {tidyByRules, withoutFootnotes} from "../utils/tidyRules";
 
 /*
  * Tidies card explanations with Claude, for admins.
@@ -183,7 +184,10 @@ function sentences(text: string): string[] {
  * @return {Set<string>} The numbers.
  */
 function numbersIn(text: string): Set<string> {
-  const withoutLinks = text.replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, " ");
+  const withoutLinks = withoutFootnotes(text)
+    .replace(/!\[[^\]\n]*\]\([^)\s]+\)/g, " ")
+    // Step numbers ("1. ", "2) ") are layout, not facts.
+    .replace(/^\s*\d{1,2}[.)]\s/gm, " ");
   const found = new Set<string>();
   for (const m of withoutLinks.matchAll(/\d+(?:[.,]\d+)?/g)) {
     found.add(m[0].replace(",", ".").replace(/^0+(?=\d)/, ""));
@@ -226,13 +230,19 @@ const imageLink = /!\[[^\]\n]*\]\((https?:\/\/[^\s)]+)\)/g;
  * content is not applied without the admin looking at it.
  * @param {string} before The original explanation.
  * @param {string} after The rewrite.
+ * @param {string} question The card's question.
  * @return {string[]} Problems found (empty when it looks safe).
  */
-export function checkRewrite(before: string, after: string): string[] {
+export function checkRewrite(
+  before: string,
+  after: string,
+  question = "",
+): string[] {
   const problems: string[] = [];
   if (!after.trim()) return ["The rewrite is empty."];
 
-  const afterNumbers = numbersIn(after);
+  // What the question says may be left out of the explanation.
+  const afterNumbers = new Set([...numbersIn(after), ...numbersIn(question)]);
   const lost = [...numbersIn(before)].filter((n) => !afterNumbers.has(n));
   if (lost.length) {
     problems.push(`Numbers missing: ${lost.slice(0, 8).join(", ")}` +
@@ -257,7 +267,7 @@ export function checkRewrite(before: string, after: string): string[] {
     }
   }
 
-  const afterTerms = termsIn(after);
+  const afterTerms = new Set([...termsIn(after), ...termsIn(question)]);
   const terms = [...termsIn(before)];
   const missingTerms = terms.filter((t) => !afterTerms.has(t));
   if (terms.length >= 10 && missingTerms.length >= 3 &&
@@ -354,6 +364,31 @@ function packIdOf(request: CallableRequest): string {
   return packId;
 }
 
+/**
+ * The cleanup method: "rules" is free, no AI (the default); "ai" has
+ * Claude rewrite.
+ * @param {CallableRequest} request Has mode.
+ * @return {string} The mode.
+ */
+function modeOf(request: CallableRequest): "rules" | "ai" {
+  return request.data?.mode === "ai" ? "ai" : "rules";
+}
+
+/**
+ * The cards the free (no-AI) cleanup changes, with their new text.
+ * @param {Card[]} cards The pack's cards.
+ * @return {Array<object>} Cards it would change, with `after`.
+ */
+export function rulesDrafts(cards: Card[]): Array<Card & {after: string}> {
+  const out: Array<Card & {after: string}> = [];
+  for (const card of cards) {
+    if (card.answer.trim().length < 80) continue;
+    const after = tidyByRules(card.answer, card.question);
+    if (after.trim() && after !== card.answer) out.push({...card, after});
+  }
+  return out;
+}
+
 function jobIdOf(request: CallableRequest): string {
   const jobId = request.data?.jobId;
   if (typeof jobId !== "string" || !jobId) {
@@ -402,6 +437,7 @@ function jobView(doc: DocumentSnapshot) {
     total: data.total ?? 0,
     counts: data.counts ?? {},
     estimateUsd: data.estimateUsd ?? 0,
+    mode: data.mode ?? "ai",
     createdMs: typeof created === "number" ? created : null,
     error: data.error ?? null,
   };
@@ -425,14 +461,16 @@ export async function tidyOverviewHandler(request: CallableRequest) {
       .where("packId", "==", packId)
       .get(),
   ]);
-  const chosen = cardsToTidy(cards, all);
+  const chosen = modeOf(request) === "rules" ?
+    rulesDrafts(cards) : cardsToTidy(cards, all);
   const views = jobs.docs.map(jobView)
     .sort((a, b) => (b.createdMs ?? 0) - (a.createdMs ?? 0))
     .slice(0, 10);
   return {
     total: cards.length,
     toTidy: chosen.length,
-    estimateUsd: Math.round(estimateUsd(chosen) * 100) / 100,
+    estimateUsd: modeOf(request) === "rules" ? 0 :
+      Math.round(estimateUsd(chosen) * 100) / 100,
     jobs: views,
   };
 }
@@ -452,6 +490,27 @@ export async function previewTidyHandler(request: CallableRequest) {
     request.data.cardIds.filter((id: unknown) => typeof id === "string") : [];
 
   const cards = await packCards(packId);
+  if (modeOf(request) === "rules") {
+    const ids = new Set(wanted);
+    const pool = rulesDrafts(wanted.length ?
+      cards.filter((card) => ids.has(card.id)) : cards);
+    const picked: typeof pool = [];
+    while (picked.length < count && pool.length) {
+      picked.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    }
+    if (!picked.length) {
+      throw new HttpsError("not-found", "No cards in this pack need tidying.");
+    }
+    return {
+      cards: picked.map((card) => ({
+        id: card.id,
+        question: card.question,
+        before: card.answer,
+        after: card.after,
+        problems: checkRewrite(card.answer, card.after, card.question),
+      })),
+    };
+  }
   let chosen: Card[];
   if (wanted.length) {
     const ids = new Set(wanted);
@@ -482,7 +541,7 @@ export async function previewTidyHandler(request: CallableRequest) {
         ["The AI declined this card."] :
         response.stop_reason === "max_tokens" ?
           ["The rewrite was cut off."] :
-          checkRewrite(card.answer, after);
+          checkRewrite(card.answer, after, card.question);
       logger.info("Tidy preview", {card: card.id, usage: response.usage});
       return {
         id: card.id,
@@ -521,6 +580,10 @@ export async function startTidyHandler(request: CallableRequest) {
     packCards(packId),
     db.collection("packs").doc(packId).get(),
   ]);
+  if (modeOf(request) === "rules") {
+    return startRulesJob(packId, String(pack.get("name") ?? ""), cards,
+      request.auth.uid);
+  }
   const chosen = cardsToTidy(cards, request.data?.all === true);
   if (!chosen.length) {
     throw new HttpsError("not-found", "No cards in this pack need tidying.");
@@ -571,6 +634,58 @@ export async function startTidyHandler(request: CallableRequest) {
   } catch (error) {
     throw aiError(error);
   }
+}
+
+/**
+ * The free cleanup: drafts are made at once (no AI), ready to review.
+ * @param {string} packId The pack.
+ * @param {string} packName Its name.
+ * @param {Card[]} cards Its cards.
+ * @param {string} uid The admin.
+ * @return {Promise<object>} The run.
+ */
+async function startRulesJob(
+  packId: string,
+  packName: string,
+  cards: Card[],
+  uid: string,
+) {
+  const drafts = rulesDrafts(cards);
+  if (!drafts.length) {
+    throw new HttpsError("not-found", "No cards in this pack need tidying.");
+  }
+  const db = getFirestore();
+  const jobRef = db.collection(jobsCollection).doc();
+  await jobRef.set({
+    packId,
+    packName,
+    mode: "rules",
+    status: "collecting",
+    batchIds: [],
+    total: drafts.length,
+    counts: {},
+    estimateUsd: 0,
+    createdAt: FieldValue.serverTimestamp(),
+    createdBy: uid,
+  });
+  const counts: Record<string, number> = {};
+  const writer = db.bulkWriter();
+  for (const card of drafts) {
+    const problems = checkRewrite(card.answer, card.after, card.question);
+    const state: DraftState = problems.length ? "flagged" : "ready";
+    counts[state] = (counts[state] ?? 0) + 1;
+    writer.set(jobRef.collection(draftsCollection).doc(card.id), {
+      question: card.question.slice(0, 1500),
+      before: card.answer,
+      after: card.after,
+      problems,
+      state,
+    });
+  }
+  await writer.close();
+  await jobRef.update({status: "ready", counts});
+  logger.info("Free tidy ready", {job: jobRef.id, packId, counts});
+  return jobView(await jobRef.get());
 }
 
 /**
@@ -674,7 +789,8 @@ async function collectResults(
       chunk.forEach((r, j) => {
         const card = snaps[j];
         const before = String(card.get("answer") ?? "");
-        const problems = r.error ? [r.error] : checkRewrite(before, r.after);
+        const problems = r.error ? [r.error] :
+          checkRewrite(before, r.after, String(card.get("question") ?? ""));
         const state: DraftState = !card.exists || r.error ? "failed" :
           problems.length ? "flagged" : "ready";
         counts[state] = (counts[state] ?? 0) + 1;

@@ -23,6 +23,9 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
   List<TidyPack>? _packs;
   TidyPack? _pack;
   bool _all = false;
+
+  /// The paid AI rewrite instead of the free cleanup.
+  bool _ai = false;
   TidyOverview? _overview;
   bool _busy = false;
   String? _busyText;
@@ -70,7 +73,7 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
     final pack = _pack;
     if (pack == null) return;
     Future<void> load() async {
-      final overview = await _api.overview(pack.id, all: _all);
+      final overview = await _api.overview(pack.id, all: _all, ai: _ai);
       if (!mounted || _pack?.id != pack.id) return;
       setState(() => _overview = overview);
       _schedulePoll();
@@ -100,15 +103,16 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
     });
   }
 
-  Future<void> _preview() => _run('The AI is tidying 3 cards…', () async {
-    final cards = await _api.preview(_pack!.id, all: _all);
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _CardsPage(title: 'Preview', cards: cards),
-      ),
-    );
-  });
+  Future<void> _preview() =>
+      _run(_ai ? 'The AI is tidying 3 cards…' : 'Tidying 3 cards…', () async {
+        final cards = await _api.preview(_pack!.id, all: _all, ai: _ai);
+        if (!mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _CardsPage(title: 'Preview', cards: cards),
+          ),
+        );
+      });
 
   Future<void> _start() async {
     final overview = _overview!;
@@ -117,12 +121,16 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
       builder: (context) => AlertDialog(
         title: const Text('Tidy the whole pack?'),
         content: Text(
-          'The AI will rewrite ${overview.toTidy} explanations in '
-          '"${_pack!.name}". It usually takes under an hour (at most a '
-          'day). Estimated cost: about '
-          '\$${overview.estimateUsd.toStringAsFixed(0)} on your Claude '
-          'account.\n\nNothing changes on the cards until you review the '
-          'results and tap Apply.',
+          _ai
+              ? 'The AI will rewrite ${overview.toTidy} explanations in '
+                    '"${_pack!.name}". It usually takes under an hour (at '
+                    'most a day). Estimated cost: about '
+                    '\$${overview.estimateUsd.toStringAsFixed(0)} on your '
+                    'Claude API account.\n\nNothing changes on the cards '
+                    'until you review the results and tap Apply.'
+              : '${overview.toTidy} explanations in "${_pack!.name}" will '
+                    'be tidied now (free, no AI). Nothing changes on the '
+                    'cards until you review the results and tap Apply.',
         ),
         actions: [
           TextButton(
@@ -137,10 +145,13 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
       ),
     );
     if (ok != true) return;
-    await _run('Sending the cards to the AI…', () async {
-      await _api.start(_pack!.id, all: _all);
-      await _loadOverview(quiet: true);
-    });
+    await _run(
+      _ai ? 'Sending the cards to the AI…' : 'Tidying the cards…',
+      () async {
+        await _api.start(_pack!.id, all: _all, ai: _ai);
+        await _loadOverview(quiet: true);
+      },
+    );
   }
 
   Future<void> _check(TidyJob job) => _run('Checking…', () async {
@@ -236,12 +247,49 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'The AI reorganizes each explanation: removes repeated text and '
-            'filler, puts it in a clear order (answer, explanation, why the '
-            'others are wrong, key facts, source), and uses bullets, tables '
-            'and proper equations. Facts and numbers are kept; each rewrite '
-            'is checked before you apply it.',
+            'Reorganizes each explanation: removes repeated text and filler, '
+            'puts it in a clear order (answer, explanation, why the others '
+            'are wrong, key facts, source) with bold headings and bullets. '
+            'Facts and numbers are kept; each card is checked before you '
+            'apply it, and a run can be undone.',
             style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<bool>(
+            key: const Key('tidyMethod'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: false,
+                icon: Icon(Icons.cleaning_services_outlined),
+                label: Text('Free cleanup'),
+              ),
+              ButtonSegment(
+                value: true,
+                icon: Icon(Icons.auto_awesome_outlined),
+                label: Text('AI rewrite (paid)'),
+              ),
+            ],
+            selected: {_ai},
+            onSelectionChanged: _busy
+                ? null
+                : (s) {
+                    setState(() {
+                      _ai = s.first;
+                      _overview = null;
+                    });
+                    _loadOverview();
+                  },
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _ai
+                ? 'Claude rewrites each card (also builds tables and lays out '
+                      'equations). Paid on your Claude API account.'
+                : 'Instant and free: works on the bank\'s AI layout (Topic, '
+                      'Key clues, Reasoning, Official answer…). Doesn\'t '
+                      'build new tables.',
+            style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
           if (_packs != null)
@@ -265,7 +313,7 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
                       _loadOverview();
                     },
             ),
-          if (_pack != null) ...[
+          if (_pack != null && _ai) ...[
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -297,9 +345,11 @@ class _TidyExplanationsPageState extends State<TidyExplanationsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Estimated cost: about '
-                      '\$${overview.estimateUsd.toStringAsFixed(overview.estimateUsd < 10 ? 2 : 0)} '
-                      '(batch price).',
+                      _ai
+                          ? 'Estimated cost: about '
+                                '\$${overview.estimateUsd.toStringAsFixed(overview.estimateUsd < 10 ? 2 : 0)} '
+                                '(batch price).'
+                          : 'Free (no AI).',
                     ),
                     const SizedBox(height: 12),
                     Wrap(
@@ -408,6 +458,7 @@ class _JobCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
+              '${job.mode == 'rules' ? 'Free cleanup' : 'AI rewrite'} · '
               '${job.total} cards'
               '${date != null ? ' · ${date.day}/${date.month}/${date.year}' : ''}',
               style: theme.textTheme.titleSmall,

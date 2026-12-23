@@ -27,6 +27,9 @@ class TidyJob {
   /// Cards the AI has finished (while running).
   final int? progress;
 
+  /// 'rules' (free, no AI) or 'ai'.
+  final String mode;
+
   const TidyJob({
     required this.id,
     required this.packName,
@@ -36,6 +39,7 @@ class TidyJob {
     required this.estimateUsd,
     this.created,
     this.progress,
+    this.mode = 'ai',
   });
 
   int count(String state) => counts[state] ?? 0;
@@ -63,6 +67,7 @@ class TidyJob {
           ? DateTime.fromMillisecondsSinceEpoch(created.toInt())
           : null,
       progress: (json['progress'] as num?)?.toInt(),
+      mode: '${json['mode'] ?? 'ai'}',
     );
   }
 }
@@ -160,8 +165,17 @@ class TidyApi {
     return packs;
   }
 
-  Future<TidyOverview> overview(String packId, {bool all = false}) async {
-    final json = await _call('tidyOverview', {'packId': packId, 'all': all});
+  /// [ai]: the paid AI rewrite; otherwise the free cleanup (no AI).
+  Future<TidyOverview> overview(
+    String packId, {
+    bool all = false,
+    bool ai = false,
+  }) async {
+    final json = await _call('tidyOverview', {
+      'packId': packId,
+      'all': all,
+      'mode': ai ? 'ai' : 'rules',
+    });
     return TidyOverview(
       total: (json['total'] as num?)?.toInt() ?? 0,
       toTidy: (json['toTidy'] as num?)?.toInt() ?? 0,
@@ -176,12 +190,14 @@ class TidyApi {
   Future<List<TidyCard>> preview(
     String packId, {
     bool all = false,
+    bool ai = false,
     int count = 3,
   }) async {
     final json = await _call('previewTidy', {
       'packId': packId,
       'all': all,
       'count': count,
+      'mode': ai ? 'ai' : 'rules',
     }, timeout: const Duration(minutes: 9));
     return [
       for (final card in json['cards'] as List? ?? const [])
@@ -189,13 +205,17 @@ class TidyApi {
     ];
   }
 
-  Future<TidyJob> start(String packId, {bool all = false}) async =>
-      TidyJob.fromJson(
-        await _call('startTidy', {
-          'packId': packId,
-          'all': all,
-        }, timeout: const Duration(minutes: 9)),
-      );
+  Future<TidyJob> start(
+    String packId, {
+    bool all = false,
+    bool ai = false,
+  }) async => TidyJob.fromJson(
+    await _call('startTidy', {
+      'packId': packId,
+      'all': all,
+      'mode': ai ? 'ai' : 'rules',
+    }, timeout: const Duration(minutes: 9)),
+  );
 
   Future<TidyJob> check(String jobId) async => TidyJob.fromJson(
     await _call('checkTidy', {
