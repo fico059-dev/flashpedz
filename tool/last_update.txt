@@ -1,1 +1,1 @@
-FlashPedz update: 24 Dec 2026 (2) - iOS: location purpose string added for Apple (ITMS-90683); next iPhone build is 1.1.5 (161).
+FlashPedz update: 24 Dec 2026 (3) - iOS: next iPhone build is 1.1.5 (162), with the location purpose string checked before upload.
