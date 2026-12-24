@@ -70,6 +70,8 @@
     <string>This app needs access to your photo library so you can pick and upload images.</string>
     <key>NSCameraUsageDescription</key>
     <string>This app needs access to your camera so you can take pictures.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>FlashPedz does not use your location. This permission is only listed because a built-in system library supports it; you will never be asked for it.</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
 	<key>CFBundleURLTypes</key>
