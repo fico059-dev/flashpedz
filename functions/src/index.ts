@@ -54,6 +54,7 @@ import {
   saveCardSetHandler,
   setCardInSetHandler,
   studyCardSetHandler,
+  cardSetCardsHandler,
 } from "./handlers/cardSets";
 import {
   getStudyLogHandler,
@@ -181,6 +182,10 @@ export const saveCardSet = onCall(saveCardSetHandler);
 export const deleteCardSet = onCall(deleteCardSetHandler);
 export const setCardInSet = onCall(setCardInSetHandler);
 export const studyCardSet = onCall(studyCardSetHandler);
+export const cardSetCards = onCall(
+  {memory: "512MiB", timeoutSeconds: 120},
+  cardSetCardsHandler,
+);
 export const saveStudyLog = onCall(saveStudyLogHandler);
 export const getStudyLog = onCall(getStudyLogHandler);
 export const setPackAccess = onCall(setPackAccessHandler);

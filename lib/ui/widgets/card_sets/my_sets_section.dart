@@ -2,6 +2,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flashcards/config/router/router.dart';
 import 'package:flashcards/data/repositories/card_sets/card_set_repository.dart';
 import 'package:flashcards/ui/dialogs/card_sets/card_set_dialogs.dart';
+import 'package:flashcards/ui/dialogs/card_sets/export_set_pdf.dart';
 import 'package:flashcards/ui/pages/card_browser/card_browser_page.dart';
 import 'package:flashcards/ui/theme/theme_extensions.dart';
 import 'package:flashcards/utils/firebase_error_mapper.dart';
@@ -133,7 +134,7 @@ Future<void> studySet(BuildContext context, CardSet set) async {
   }
 }
 
-enum _SetAction { browse, rename, delete }
+enum _SetAction { browse, pdf, rename, delete }
 
 class _SetTile extends StatelessWidget {
   final CardSet set;
@@ -209,6 +210,8 @@ class _SetTile extends StatelessWidget {
                 switch (action) {
                   case _SetAction.browse:
                     _browse(context);
+                  case _SetAction.pdf:
+                    await exportSetPdf(context, set);
                   case _SetAction.rename:
                     final repo = context.read<CardSetRepository>();
                     final name = await showSetNameDialog(
@@ -223,8 +226,8 @@ class _SetTile extends StatelessWidget {
                     await _delete(context);
                 }
               },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
+              itemBuilder: (context) => [
+                const PopupMenuItem(
                   value: _SetAction.browse,
                   child: ListTile(
                     leading: Icon(Icons.view_list),
@@ -232,13 +235,21 @@ class _SetTile extends StatelessWidget {
                   ),
                 ),
                 PopupMenuItem(
+                  value: _SetAction.pdf,
+                  enabled: set.cardCount > 0,
+                  child: const ListTile(
+                    leading: Icon(Icons.picture_as_pdf_outlined),
+                    title: Text('Export as PDF'),
+                  ),
+                ),
+                const PopupMenuItem(
                   value: _SetAction.rename,
                   child: ListTile(
                     leading: Icon(Icons.edit_outlined),
                     title: Text('Rename'),
                   ),
                 ),
-                PopupMenuItem(
+                const PopupMenuItem(
                   value: _SetAction.delete,
                   child: ListTile(
                     leading: Icon(Icons.delete_outline),

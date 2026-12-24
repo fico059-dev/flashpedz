@@ -76,6 +76,28 @@ class _Functions implements CloudFunctionService {
     inSet ? ids.add(flashcardId) : ids.remove(flashcardId);
   }
 
+  /// What cardSetCards answers.
+  Map<String, dynamic> printData = {
+    'name': 'Cardio weak',
+    'hidden': 1,
+    'cards': [
+      {
+        'question': '{Surfactant} treats RDS',
+        'answer': '**Bold** answer',
+        'packName': 'NICU Bank',
+        'answerImageUrl': 'https://x/a.png',
+      },
+      {'question': 'Q2', 'answer': 'A2'},
+    ],
+  };
+  final printedSets = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> cardSetCards(String setId) async {
+    printedSets.add(setId);
+    return printData;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -191,6 +213,59 @@ void main() {
     expect(find.text('Cardio weak'), findsOneWidget);
     expect(find.text('2 cards'), findsOneWidget);
     expect(find.byTooltip('Study'), findsOneWidget);
+  });
+
+  test('a set\'s cards for a PDF', () async {
+    final data = await repo.printCards('s1');
+    expect(functions.printedSets, ['s1']);
+    expect(data.name, 'Cardio weak');
+    expect(data.hidden, 1);
+    expect(data.cards.length, 2);
+    expect(data.cards.first.printedQuestion, '[ ... ] treats RDS');
+    expect(data.cards.first.pictureUrls, ['https://x/a.png']);
+    expect(data.cards.first.packName, 'NICU Bank');
+  });
+
+  testWidgets('a set can be exported as PDF from its menu', (tester) async {
+    // Every card is premium: nothing to print, and the student is told why.
+    functions.printData = {'name': 'Cardio weak', 'hidden': 2, 'cards': []};
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: repo,
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: MySetsSection())),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Set options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export as PDF'));
+    await tester.pumpAndSettle();
+    expect(find.text('Export "Cardio weak" as PDF'), findsOneWidget);
+    expect(find.text('2 cards, with their formatting.'), findsOneWidget);
+
+    // Cancel does nothing.
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(functions.printedSets, isEmpty);
+
+    await tester.tap(find.byTooltip('Set options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export as PDF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Answers at the end'));
+    await tester.tap(find.byKey(const Key('setPdfPictures')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('setPdfCreate')));
+    await tester.pumpAndSettle();
+    expect(functions.printedSets, ['s1']);
+    expect(
+      find.text('The cards in this set need a subscription.'),
+      findsOneWidget,
+    );
+    // The progress dialog is closed.
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('session options are in a menu, not behind a swipe', (

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'package:flashcards/domain/models/flashcards/card_markup/card_markup.dart';
 import 'package:flashcards/domain/models/flashcards/flashcard/flashcard.dart';
 import 'package:flashcards/domain/models/osce/osce.dart';
 import 'package:flashcards/domain/models/osce/question/check/check.dart';
@@ -416,6 +417,391 @@ class PdfExportService {
     return pdf.save();
   }
 
+  /// A card set as a PDF. Each card's formatting (bold, headings, tables,
+  /// sub/superscript...) and pictures are kept. With [answersAtEnd] the
+  /// questions come first and the answers follow on their own pages (for
+  /// testing yourself); otherwise each answer is under its question.
+  Future<Uint8List> generateCardSetPdf({
+    required String title,
+    required List<PrintCard> cards,
+    bool answersAtEnd = false,
+    bool withPictures = true,
+    int hiddenCount = 0,
+    DateTime? date,
+  }) async {
+    final pdf = pw.Document(theme: _theme, title: title);
+    const muted = PdfColor.fromInt(0xFF616161);
+    const accent = PdfColor.fromInt(0xFF3F51B5);
+    const answerTint = PdfColor.fromInt(0xFFF1F3FB);
+    final day = date ?? DateTime.now();
+    final dateText =
+        '${day.day.toString().padLeft(2, '0')}/'
+        '${day.month.toString().padLeft(2, '0')}/${day.year}';
+
+    final images = <String, pw.ImageProvider>{};
+    if (withPictures) {
+      final urls = {for (final card in cards) ...card.pictureUrls}.toList();
+      for (var i = 0; i < urls.length; i += 6) {
+        await Future.wait(
+          urls.skip(i).take(6).map((url) async {
+            final image = await _loadImage(url);
+            if (image != null) images[url] = image;
+          }),
+        );
+      }
+    }
+
+    pw.Widget label(String text, PdfColor color) => pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 6, bottom: 3),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 9,
+          fontWeight: pw.FontWeight.bold,
+          color: color,
+          letterSpacing: 0.6,
+        ),
+      ),
+    );
+
+    pw.Widget cardHeader(int number, PrintCard card) => pw.Container(
+      margin: const pw.EdgeInsets.only(top: 14),
+      padding: const pw.EdgeInsets.only(bottom: 3),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(bottom: pw.BorderSide(color: accent, width: 1.2)),
+      ),
+      child: pw.Row(
+        children: [
+          pw.Text(
+            'Card $number',
+            style: pw.TextStyle(
+              fontSize: 12,
+              fontWeight: pw.FontWeight.bold,
+              color: accent,
+            ),
+          ),
+          pw.Spacer(),
+          if (card.packName.isNotEmpty)
+            pw.Text(
+              card.packName,
+              style: const pw.TextStyle(fontSize: 8, color: muted),
+            ),
+        ],
+      ),
+    );
+
+    // A card's heading and label stay on the same page as the first thing
+    // under them, when that is short (a long paragraph must stay free to run
+    // over pages).
+    List<pw.Widget> labelled(pw.Widget title, List<_Piece> body) => [
+      if (body.isNotEmpty && body.first.small)
+        pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [title, body.first.widget],
+        )
+      else
+        title,
+      for (final piece in body.skip(
+        body.isNotEmpty && body.first.small ? 1 : 0,
+      ))
+        piece.widget,
+    ];
+
+    List<_Piece> question(PrintCard card) => [
+      ..._markupPieces(card.printedQuestion, images, withPictures),
+      if (withPictures && images[card.questionImageUrl] != null)
+        _Piece(_picture(images[card.questionImageUrl]!)),
+    ];
+
+    List<_Piece> answer(PrintCard card) {
+      final body = [
+        ..._markupPieces(card.printedAnswer, images, withPictures),
+        if (withPictures && images[card.answerImageUrl] != null)
+          _Piece(_picture(images[card.answerImageUrl]!)),
+      ];
+      // The answer on a light background, still able to run over pages.
+      return [
+        for (final piece in body)
+          _Piece(
+            pw.Container(
+              width: double.infinity,
+              color: answerTint,
+              padding: const pw.EdgeInsets.symmetric(horizontal: 8),
+              child: piece.widget,
+            ),
+            small: piece.small,
+          ),
+      ];
+    }
+
+    pw.Widget titled(pw.Widget header, pw.Widget? label) => label == null
+        ? header
+        : pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [header, label],
+          );
+
+    pdf.addPage(
+      pw.MultiPage(
+        margin: const pw.EdgeInsets.fromLTRB(40, 36, 40, 36),
+        header: (context) => context.pageNumber == 1
+            ? pw.SizedBox()
+            : pw.Align(
+                alignment: pw.Alignment.centerRight,
+                child: pw.Text(
+                  'FlashPedz · $title',
+                  style: const pw.TextStyle(fontSize: 8, color: muted),
+                ),
+              ),
+        footer: (context) => pw.Align(
+          alignment: pw.Alignment.centerRight,
+          child: pw.Text(
+            '${context.pageNumber} / ${context.pagesCount}',
+            style: const pw.TextStyle(fontSize: 8, color: muted),
+          ),
+        ),
+        build: (context) => [
+          pw.Text(
+            title,
+            style: pw.TextStyle(fontSize: 24, fontWeight: pw.FontWeight.bold),
+          ),
+          pw.SizedBox(height: 4),
+          pw.Text(
+            '${cards.length} cards  ·  $dateText'
+            '${answersAtEnd ? '  ·  answers at the end' : ''}',
+            style: const pw.TextStyle(fontSize: 10, color: muted),
+          ),
+          if (hiddenCount > 0)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 4),
+              child: pw.Text(
+                '$hiddenCount premium cards are not included '
+                '(they need a subscription).',
+                style: const pw.TextStyle(fontSize: 9, color: muted),
+              ),
+            ),
+          for (var i = 0; i < cards.length; i++) ...[
+            ...labelled(
+              titled(cardHeader(i + 1, cards[i]), label('QUESTION', muted)),
+              question(cards[i]),
+            ),
+            if (!answersAtEnd)
+              ...labelled(label('ANSWER', accent), answer(cards[i])),
+          ],
+          if (answersAtEnd) ...[
+            pw.NewPage(),
+            pw.Text(
+              'Answers',
+              style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
+            ),
+            for (var i = 0; i < cards.length; i++)
+              ...labelled(cardHeader(i + 1, cards[i]), answer(cards[i])),
+          ],
+        ],
+      ),
+    );
+    return pdf.save();
+  }
+
+  pw.Widget _picture(pw.ImageProvider image) => pw.Container(
+    margin: const pw.EdgeInsets.only(top: 4, bottom: 6),
+    alignment: pw.Alignment.centerLeft,
+    constraints: const pw.BoxConstraints(maxHeight: 260, maxWidth: 440),
+    child: pw.Image(image, fit: pw.BoxFit.contain),
+  );
+
+  /// Card text with its formatting, as PDF pieces: one per line, table or
+  /// picture, so long cards run over several pages and break between lines.
+  List<_Piece> _markupPieces(
+    String text,
+    Map<String, pw.ImageProvider> images,
+    bool withPictures, {
+    double fontSize = 10.5,
+  }) {
+    if (text.trim().isEmpty) return const [];
+    final widgets = <_Piece>[];
+    for (final block in parseCardMarkup(text)) {
+      switch (block) {
+        case TextBlock(:final text, :final style):
+          final size = switch (style) {
+            LineStyle.h1 => fontSize * 1.6,
+            LineStyle.h2 => fontSize * 1.4,
+            LineStyle.h3 => fontSize * 1.2,
+            _ => fontSize,
+          };
+          final heading =
+              style == LineStyle.h1 ||
+              style == LineStyle.h2 ||
+              style == LineStyle.h3;
+          final lines = _lines(text.runs);
+          // No blank space at the start or end of a paragraph.
+          while (lines.isNotEmpty && _blank(lines.first)) {
+            lines.removeAt(0);
+          }
+          while (lines.isNotEmpty && _blank(lines.last)) {
+            lines.removeLast();
+          }
+          for (final line in lines) {
+            if (_blank(line)) {
+              widgets.add(_Piece(pw.SizedBox(height: size * 0.6)));
+              continue;
+            }
+            final paragraph = pw.RichText(
+              overflow: pw.TextOverflow.span,
+              textAlign: switch (style) {
+                LineStyle.center => pw.TextAlign.center,
+                LineStyle.right => pw.TextAlign.right,
+                LineStyle.justify => pw.TextAlign.justify,
+                _ => pw.TextAlign.left,
+              },
+              text: pw.TextSpan(
+                style: pw.TextStyle(
+                  fontSize: size,
+                  lineSpacing: 1.5,
+                  fontWeight: heading ? pw.FontWeight.bold : null,
+                  fontStyle: style == LineStyle.quote
+                      ? pw.FontStyle.italic
+                      : null,
+                ),
+                children: [for (final run in line) _span(run, size)],
+              ),
+            );
+            final length = line.fold<int>(0, (n, r) => n + r.text.length);
+            widgets.add(
+              _Piece(
+                pw.Padding(
+                  padding: const pw.EdgeInsets.only(bottom: 2),
+                  child: style == LineStyle.quote
+                      ? pw.Container(
+                          padding: const pw.EdgeInsets.only(left: 6),
+                          decoration: const pw.BoxDecoration(
+                            border: pw.Border(
+                              left: pw.BorderSide(
+                                color: PdfColor.fromInt(0xFFBDBDBD),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          child: paragraph,
+                        )
+                      : paragraph,
+                ),
+                small: length < 700,
+              ),
+            );
+          }
+          widgets.add(_Piece(pw.SizedBox(height: 3)));
+        case DividerBlock():
+          widgets.add(_Piece(pw.Divider(height: 8, thickness: 0.5)));
+        case ImageBlock(:final url):
+          if (withPictures && images[url] != null) {
+            widgets.add(_Piece(_picture(images[url]!)));
+          }
+        case OcclusionBlock(:final url):
+          if (withPictures && images[url] != null) {
+            widgets.add(_Piece(_picture(images[url]!)));
+          }
+        case TableBlock(:final rows, :final hasHeader):
+          if (rows.isEmpty) break;
+          final columns = rows.fold<int>(
+            0,
+            (n, r) => r.length > n ? r.length : n,
+          );
+          widgets.add(
+            _Piece(
+              small: rows.length <= 6,
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                child: pw.Table(
+                  border: pw.TableBorder.all(
+                    color: const PdfColor.fromInt(0xFFBDBDBD),
+                    width: 0.5,
+                  ),
+                  children: [
+                    for (var r = 0; r < rows.length; r++)
+                      pw.TableRow(
+                        decoration: hasHeader && r == 0
+                            ? const pw.BoxDecoration(
+                                color: PdfColor.fromInt(0xFFE8EAF6),
+                              )
+                            : null,
+                        repeat: hasHeader && r == 0,
+                        children: [
+                          for (var c = 0; c < columns; c++)
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(4),
+                              child: pw.RichText(
+                                text: pw.TextSpan(
+                                  style: pw.TextStyle(
+                                    fontSize: fontSize - 1,
+                                    fontWeight: hasHeader && r == 0
+                                        ? pw.FontWeight.bold
+                                        : null,
+                                  ),
+                                  children: [
+                                    if (c < rows[r].length)
+                                      for (final run in rows[r][c].runs)
+                                        _span(run, fontSize - 1),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+      }
+    }
+    return widgets;
+  }
+
+  /// The runs of a paragraph split into its lines.
+  static List<List<StyledRun>> _lines(List<StyledRun> runs) {
+    final lines = <List<StyledRun>>[[]];
+    for (final run in runs) {
+      final parts = run.text.split('\n');
+      for (var i = 0; i < parts.length; i++) {
+        if (i > 0) lines.add([]);
+        if (parts[i].isNotEmpty) lines.last.add(run.withText(parts[i]));
+      }
+    }
+    return lines;
+  }
+
+  static bool _blank(List<StyledRun> line) =>
+      line.every((run) => run.text.trim().isEmpty);
+
+  /// One stretch of formatted text.
+  pw.TextSpan _span(StyledRun run, double base) {
+    final raised = run.script != Script.normal;
+    final size = run.size != null ? base * run.size! / 16 : base;
+    return pw.TextSpan(
+      text: run.text,
+      baseline: switch (run.script) {
+        Script.superscript => size * 0.35,
+        Script.subscript => -size * 0.15,
+        Script.normal => 0,
+      },
+      style: pw.TextStyle(
+        fontSize: raised ? size * 0.7 : size,
+        fontWeight: run.bold ? pw.FontWeight.bold : null,
+        fontStyle: run.italic ? pw.FontStyle.italic : null,
+        decoration: run.underline
+            ? pw.TextDecoration.underline
+            : run.strike
+            ? pw.TextDecoration.lineThrough
+            : null,
+        color: run.color != null ? PdfColor.fromInt(run.color!) : null,
+        background: run.background != null
+            ? pw.BoxDecoration(color: PdfColor.fromInt(run.background!))
+            : null,
+      ),
+    );
+  }
+
   Future<void> sharePdf(Uint8List pdfBytes, String filename) async {
     await Printing.sharePdf(bytes: pdfBytes, filename: '$filename.pdf');
   }
@@ -456,4 +842,66 @@ class HighlightPdfCard {
     this.passages, {
     this.pictureUrls = const [],
   });
+}
+
+/// A card as it goes into a card set PDF.
+class PrintCard {
+  final String question;
+  final String answer;
+  final String questionImageUrl;
+  final String answerImageUrl;
+  final String packName;
+
+  const PrintCard({
+    required this.question,
+    required this.answer,
+    this.questionImageUrl = '',
+    this.answerImageUrl = '',
+    this.packName = '',
+  });
+
+  static final _cloze = RegExp(r'\{([^}]*)\}');
+
+  bool get isCloze => _cloze.hasMatch(question);
+
+  /// The question, with cloze gaps shown as [ ... ].
+  String get printedQuestion =>
+      question.replaceAllMapped(_cloze, (_) => '[ ... ]');
+
+  /// The answer; for a cloze card, the question with the gaps filled in
+  /// (in bold) and then any extra explanation.
+  String get printedAnswer {
+    if (!isCloze) return answer;
+    final filled = question.replaceAllMapped(_cloze, (m) => '**${m[1]}**');
+    return answer.trim().isEmpty ? filled : '$filled\n\n$answer';
+  }
+
+  /// Every picture: the card's own and those in its text.
+  List<String> get pictureUrls => [
+    if (questionImageUrl.isNotEmpty) questionImageUrl,
+    if (answerImageUrl.isNotEmpty) answerImageUrl,
+    for (final text in [question, answer])
+      for (final block in parseCardMarkup(text))
+        if (block case ImageBlock(:final url))
+          url
+        else if (block case OcclusionBlock(:final url))
+          url,
+  ];
+
+  factory PrintCard.fromJson(Map json) => PrintCard(
+    question: '${json['question'] ?? ''}',
+    answer: '${json['answer'] ?? ''}',
+    questionImageUrl: '${json['questionImageUrl'] ?? ''}',
+    answerImageUrl: '${json['answerImageUrl'] ?? ''}',
+    packName: '${json['packName'] ?? ''}',
+  );
+}
+
+/// A part of a card in the PDF; [small] parts are kept on the same page as
+/// the heading above them.
+class _Piece {
+  final pw.Widget widget;
+  final bool small;
+
+  const _Piece(this.widget, {this.small = true});
 }

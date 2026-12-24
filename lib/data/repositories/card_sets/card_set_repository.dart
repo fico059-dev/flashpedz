@@ -1,4 +1,5 @@
 import 'package:flashcards/data/remote/cloud_function_service.dart';
+import 'package:flashcards/data/services/local/pdf_export_service.dart';
 import 'package:flashcards/data/services/api/users/auth_service.dart';
 import 'package:flashcards/domain/models/flashcards/custom_session_summary/custom_session_summary.dart';
 import 'package:flutter/foundation.dart';
@@ -153,6 +154,22 @@ class CardSetRepository extends ChangeNotifier {
       ),
       correctCount: 0,
       currentIndex: 0,
+    );
+  }
+
+  /// The set's cards with their text and pictures, in the set's order,
+  /// for a PDF. [hidden] counts premium cards left out.
+  Future<({String name, int hidden, List<PrintCard> cards})> printCards(
+    String setId,
+  ) async {
+    final data = await _functions.cardSetCards(setId);
+    return (
+      name: data['name'] as String? ?? byId(setId)?.name ?? 'My set',
+      hidden: (data['hidden'] as num?)?.toInt() ?? 0,
+      cards: [
+        for (final card in data['cards'] as List? ?? const [])
+          if (card is Map) PrintCard.fromJson(card),
+      ],
     );
   }
 

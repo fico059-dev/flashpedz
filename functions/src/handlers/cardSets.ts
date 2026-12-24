@@ -239,3 +239,70 @@ export const studyCardSetHandler = handler(
     };
   },
 );
+
+/** Most cards one PDF export sends (the set's limit). */
+const maxExportCards = maxCardsInSet;
+
+/**
+ * A set's cards with their text and pictures, in the set's order, for a
+ * PDF. Cards that were deleted, or are paid without access, are left out
+ * (as when studying the set).
+ */
+export const cardSetCardsHandler = handler(
+  "cardSetCards",
+  async (uid, data, request) => {
+    const id = requiredId(data, "setId");
+    const db = getFirestore();
+    const setSnapshot = await setsOf(uid).doc(id).get();
+    if (!setSnapshot.exists) {
+      throw new HttpsError("not-found", "This set doesn't exist anymore.");
+    }
+    const name = setSnapshot.get("name") as string;
+    const ids = ((setSnapshot.get("flashcardIds") as string[] | undefined) ??
+      []).slice(0, maxExportCards);
+    const access = hasCards(request.auth!.token as any);
+
+    const cards: Array<Record<string, string>> = [];
+    let hidden = 0;
+    const packIds = new Set<string>();
+    for (let i = 0; i < ids.length; i += 100) {
+      const refs = ids.slice(i, i + 100)
+        .map((cardId) => db.collection("flashcards").doc(cardId));
+      const snapshots = refs.length ? await db.getAll(...refs) : [];
+      for (const card of snapshots) {
+        if (!card.exists) continue;
+        if (card.get("isPaid") === true && !access) {
+          hidden++;
+          continue;
+        }
+        const packId = String(card.get("packId") ?? "");
+        if (packId) packIds.add(packId);
+        cards.push({
+          id: card.id,
+          question: String(card.get("question") ?? ""),
+          answer: String(card.get("answer") ?? ""),
+          questionImageUrl: String(card.get("questionImageUrl") ?? ""),
+          answerImageUrl: String(card.get("answerImageUrl") ?? ""),
+          packId,
+        });
+      }
+    }
+
+    const packNames: Record<string, string> = {};
+    const packRefs = [...packIds].map((p) => db.collection("packs").doc(p));
+    for (let i = 0; i < packRefs.length; i += 100) {
+      const packs = await db.getAll(...packRefs.slice(i, i + 100));
+      for (const pack of packs) {
+        if (pack.exists) packNames[pack.id] = String(pack.get("name") ?? "");
+      }
+    }
+    return {
+      name,
+      hidden,
+      cards: cards.map(({packId, ...card}) => ({
+        ...card,
+        packName: packNames[packId] ?? "",
+      })),
+    };
+  },
+);

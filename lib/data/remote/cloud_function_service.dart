@@ -138,6 +138,18 @@ class CloudFunctionService {
     'inSet': inSet,
   });
 
+  /// A set's cards with their text and pictures, for a PDF:
+  /// {name, hidden, cards: [{question, answer, ...}]}.
+  Future<Map<String, dynamic>> cardSetCards(String setId) async {
+    final result = await _functions
+        .httpsCallable(
+          'cardSetCards',
+          options: HttpsCallableOptions(timeout: const Duration(minutes: 2)),
+        )
+        .call({'setId': setId});
+    return Map<String, dynamic>.from(result.data as Map? ?? const {});
+  }
+
   /// Makes the set's study session; returns it.
   Future<Map<String, dynamic>> studyCardSet(String setId) =>
       _call('studyCardSet', {'setId': setId});
